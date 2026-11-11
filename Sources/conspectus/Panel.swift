@@ -340,7 +340,25 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
                        environment: env.map { "\($0.key)=\($0.value)" })
     }
 
+    /// Start yazi in the left pane. Side effects: spawns the login shell
+    /// that execs yazi; the pane records its cwd on exit.
+    func launchFirstPane() {
+        // CONSPECTUS_PEER is a flag, not an id: it arms the `=` cd-sync (keymap
+        // broadcasts via `ya pub-to 0`, the panesync plugin follows). yazi
+        // auto-generates its own DDS ids, so no fixed ids are set here.
+        // CONSPECTUS_NVIM is exported in every mode — the socket only exists
+        // while the editor pane runs, and yazi's `open` guards on it existing,
+        // so ⌘I can add the editor at runtime and routing follows automatically.
+        launch(term, extraEnv: ["QLPEEK_FIFO": fifoPath, "CONSPECTUS_PEER": "L",
+                                "CONSPECTUS_NVIM": nvimSocketPath,
+                                "CONSPECTUS_TABS_FILE": tabsFileL,
+                                "CONSPECTUS_TABS_RESTORE": tabsRestoreDefault ? "1" : "0"],
+               rememberCwd: true, reveal: startRevealFile)
+        startupMark("yazi pane process requested")
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
+        startupMark("applicationDidFinishLaunching begins")
         UserDefaults.standard.register(defaults: [showHintsKey: true])   // bar starts visible
         // Remove the AppleShowScrollBars=Always pin earlier builds persisted:
         // it was meant to suppress the QL scroller-style-switch crash, did
@@ -365,34 +383,38 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
         buildOuterSplit()
         buildHintBar()
         buildWindow()
+        // Start yazi as soon as its terminal has its final size (the window
+        // frame is restored in buildWindow), not after menu, icon and
+        // activation: the login shell and yazi boot while the rest of the
+        // chrome is built (measured 2026-11-11, six alternating launches:
+        // yazi's first message at about +400 ms instead of +430 ms). Not earlier — a resize that lands in
+        // yazi's terminal probe at startup can kill it (NOTES.md, EINTR) —
+        // and for the same reason not in the modes that re-divide the panes
+        // below: there the pane starts right before that re-division, as
+        // it always did, so the resize reaches a shell that has not begun.
+        let panesChangeAfterBuild = splitMode || tripleMode || ideMode
+        if !panesChangeAfterBuild { launchFirstPane() }
         addTitlebarButtons()
 
         window.makeKeyAndOrderFront(nil)
+        startupMark("window ordered front")
         window.makeFirstResponder(term)     // keystrokes go to the TUI
         buildMenu()                         // app-level keys; handled before the terminal sees them
         NSApp.applicationIconImage = conspectusIcon()   // Dock / Cmd-Tab icon
         NSApp.activate(ignoringOtherApps: true)
 
-        // CONSPECTUS_PEER is a flag, not an id: it arms the `=` cd-sync (keymap
-        // broadcasts via `ya pub-to 0`, the panesync plugin follows). yazi
-        // auto-generates its own DDS ids, so no fixed ids are set here.
-        // CONSPECTUS_NVIM is exported in every mode — the socket only exists
-        // while the editor pane runs, and yazi's `open` guards on it existing,
-        // so ⌘I can add the editor at runtime and routing follows automatically.
-        launch(term, extraEnv: ["QLPEEK_FIFO": fifoPath, "CONSPECTUS_PEER": "L",
-                                "CONSPECTUS_NVIM": nvimSocketPath,
-                                "CONSPECTUS_TABS_FILE": tabsFileL,
-                                "CONSPECTUS_TABS_RESTORE": tabsRestoreDefault ? "1" : "0"],
-               rememberCwd: true, reveal: startRevealFile)
+        if panesChangeAfterBuild { launchFirstPane() }
         startFifoReader()
         // Resolve external CLIs once (no per-use login shell): `ya` for clicks,
         // `bat` for text-preview syntax highlighting.
-        resolveOnLoginPath("ya", missingWarning:
-            "conspectus: `ya` not found on the login-shell PATH — click-to-navigate "
-            + "falls back to a slow shell per click") { [weak self] in self?.yaPath = $0 }
-        resolveOnLoginPath("bat", missingWarning:
-            "conspectus: `bat` not found — text preview falls back to plain monospace "
-            + "(no syntax highlighting)") { [weak self] in self?.batPath = $0 }
+        resolveOnLoginPath([
+            LoginPathLookup(cmd: "ya", missingWarning:
+                "conspectus: `ya` not found on the login-shell PATH — click-to-navigate "
+                + "falls back to a slow shell per click") { [weak self] in self?.yaPath = $0 },
+            LoginPathLookup(cmd: "bat", missingWarning:
+                "conspectus: `bat` not found — text preview falls back to plain monospace "
+                + "(no syntax highlighting)") { [weak self] in self?.batPath = $0 },
+        ])
 
         // Pane layout is two independent toggles: the second yazi pane (⌘D)
         // and the preview pane (⌘E, always rightmost). `split` starts 2-pane

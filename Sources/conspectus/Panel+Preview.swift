@@ -6,6 +6,14 @@ import ConspectusCore
 // The preview pipeline: FIFO reader -> update() -> Quick Look (debounced) or
 // the async folder listing; plus click-to-cd on folder rows.
 
+/// One CLI to find on the login-shell PATH (`resolveOnLoginPath`): the command,
+/// the warning if it is missing, and what to do with its absolute path.
+struct LoginPathLookup {
+    let cmd: String
+    let missingWarning: String
+    let then: (String) -> Void
+}
+
 extension Panel {
     /// Replace the `QLPreviewView` with a fresh instance, keeping frame and
     /// visibility. A `QLPreviewView` closes itself (its remote Quick Look
@@ -24,6 +32,7 @@ extension Panel {
     func startFifoReader() {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var warnedOpenFailure = false
+            var sawFirstMessage = false   // startup timing: yazi's first line marks "yazi is up"
             while true {
                 // O_RDWR: opening a FIFO read-write never blocks waiting for a
                 // writer and never sees EOF between writers — the reader can't
@@ -46,6 +55,10 @@ extension Panel {
                 var cap = 0
                 while getline(&buf, &cap, f) > 0 {
                     guard let b = buf else { continue }
+                    if !sawFirstMessage {
+                        sawFirstMessage = true
+                        startupMark("first message from yazi")
+                    }
                     let s = String(cString: b).trimmingCharacters(in: .whitespacesAndNewlines)
                     // Control messages, not paths: yazi bindings ask to focus the
                     // preview (l-on-a-file) or toggle markdown render↔source (M).
@@ -201,31 +214,42 @@ extension Panel {
         return true
     }
 
-    /// Resolve a CLI on the login-shell PATH once, off the main thread (the app
-    /// inherits no useful PATH from Spotlight/Hammerspoon). `then` runs on the
-    /// main thread with the resolved absolute path; a missing tool warns once
-    /// with `missingWarning`. Used for `ya` (clicks) and `bat` (highlighting).
+    /// Resolve CLIs on the login-shell PATH, off the main thread (the app
+    /// inherits no useful PATH from Spotlight/Hammerspoon) — all of them in
+    /// ONE login shell: each shell costs 0.1–0.2 s of CPU (brew, rbenv), and
+    /// at startup two of them ran beside the one that boots yazi. A lookup's
+    /// `then` runs on the main thread with the absolute path; a missing tool
+    /// warns once with its `missingWarning`. Used for `ya` (clicks), `bat`
+    /// (highlighting) and `nvim` (editor pane).
     /// Side effects: spawns a login shell; calls `then` on main.
-    func resolveOnLoginPath(_ cmd: String, missingWarning: String, then: @escaping (String) -> Void) {
+    func resolveOnLoginPath(_ lookups: [LoginPathLookup]) {
         DispatchQueue.global(qos: .utility).async {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            p.arguments = ["-lc", "command -v \(cmd)"]
+            // One output line per command, in order; a missing command
+            // leaves its line empty (`command -v` prints nothing and fails).
+            let script = lookups.map { "command -v \($0.cmd) || echo" }.joined(separator: "; ")
+            p.arguments = ["-lc", script]
             let out = Pipe()
             p.standardOutput = out
             do {
                 try p.run()
                 let data = out.fileHandleForReading.readDataToEndOfFile()
                 p.waitUntilExit()
-                let found = String(data: data, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                if p.terminationStatus == 0, !found.isEmpty {
-                    DispatchQueue.main.async { then(found) }
-                } else {
-                    warn(missingWarning)
+                let lines = (String(data: data, encoding: .utf8) ?? "")
+                    .split(separator: "\n", omittingEmptySubsequences: false)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                for (i, lookup) in lookups.enumerated() {
+                    let found = i < lines.count ? lines[i] : ""
+                    if found.hasPrefix("/") {
+                        DispatchQueue.main.async { lookup.then(found) }
+                    } else {
+                        warn(lookup.missingWarning)
+                    }
                 }
             } catch {
-                warn("conspectus: cannot resolve `\(cmd)`: \(error.localizedDescription)")
+                let names = lookups.map(\.cmd).joined(separator: ", ")
+                warn("conspectus: cannot resolve \(names): \(error.localizedDescription)")
             }
         }
     }

@@ -22,6 +22,7 @@ The entries remain in their existing order so references from code and older not
 ### Preview rendering and Quick Look
 
 - [2026-11-06 — The UTF-8 BOM test passed locally and failed in CI: Foundation differs between macOS versions](#2026-11-06--the-utf-8-bom-test-passed-locally-and-failed-in-ci-foundation-differs-between-macos-versions)
+- [2026-11-11 — Startup: measured from outside, yazi looked 2–3× slower than it is](#2026-11-11--startup-measured-from-outside-yazi-looked-23-slower-than-it-is)
 - [2026-10-14 — Latin-1 files: decode ourselves, feed bat via stdin](#2026-10-14--latin-1-files-decode-ourselves-feed-bat-via-stdin)
 - [2026-07-27 — `l` jumped to the preview instead of entering a folder](#2026-07-27--l-jumped-to-the-preview-instead-of-entering-a-folder)
 - [2026-07-22 — QLPreviewView comes back blank after being hidden](#2026-07-22--qlpreviewview-comes-back-blank-after-being-hidden)
@@ -446,3 +447,11 @@ end
 **Solution:** `decodeText` drops the three BOM bytes itself before the UTF-8 decode (`Sources/ConspectusCore/TextPreview.swift`). Behaviour no longer depends on which Foundation runs.
 
 **Gotchas:** A test that passes locally proves the local toolchain, not the code — that is what the CI runner on an older image is for. When a doc comment promises something, the code under it must do it, not a library whose behaviour changed between OS releases.
+
+## 2026-11-11 — Startup: measured from outside, yazi looked 2–3× slower than it is
+
+**Problem:** To see where startup time goes, a script polled from outside: a window-list query for "window on screen", `ps` for "yazi is a child process". It reported the window at 0.47 s and yazi at 1.0–1.4 s, which pointed at the login shell and at launching yazi late. Each poll forks `ps` and `awk`, on a machine that is busy starting the app; the poll itself was the delay.
+
+**Solution:** The app marks its own milestones (`CONSPECTUS_STARTUP_TIMES=1`, `startupMark` in `main.swift`), counted from the kernel's process start time. Warm start, release build: `applicationDidFinishLaunching` at about +90 ms, window at +215 ms, yazi's first FIFO message at +430 ms. Two changes followed: `ya` and `bat` are looked up in one login shell instead of two, and in the default mode yazi is launched right after `buildWindow` instead of after menu, icon and activation. Six alternating launches of both builds: 432 ms before, 400 ms after — about 30 ms, with two of six pairs showing no gain.
+
+**Notes:** The pane is not launched earlier than `buildWindow`, and not early at all in split, triple and ide mode: there the panes are re-divided after the build, and a resize that reaches yazi during its terminal probe can kill it (entry of 2026-10-20 on the blocking shell). What is left of the 430 ms is mostly outside the launch order: about 90 ms before the app delegate runs, 125 ms to build panes and window, and 130–190 ms for the login shell plus yazi's own start.

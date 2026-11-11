@@ -333,6 +333,31 @@ func logEvent(_ msg: String) {
     }
 }
 
+/// Startup timing, off by default: CONSPECTUS_STARTUP_TIMES=1 prints one line
+/// per milestone to stderr, in milliseconds since the kernel started the
+/// process — so a change to the launch order can be measured from inside
+/// (window on screen, yazi requested, first message from yazi) instead of
+/// guessed from outside. Side effects: writes to stderr when enabled.
+let startupTimesEnabled = ProcessInfo.processInfo.environment["CONSPECTUS_STARTUP_TIMES"] == "1"
+let processStartTime: Date = {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+    guard sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0) == 0 else {
+        // Timing is a diagnosis aid: without the kernel's start time the
+        // marks count from here, and say so.
+        warn("conspectus: sysctl(KERN_PROC_PID) failed — startup times count from first use, not from process start")
+        return Date()
+    }
+    let tv = info.kp_proc.p_un.__p_starttime
+    return Date(timeIntervalSince1970: Double(tv.tv_sec) + Double(tv.tv_usec) / 1_000_000)
+}()
+func startupMark(_ what: String) {
+    guard startupTimesEnabled else { return }
+    let ms = Int((Date().timeIntervalSince(processStartTime) * 1000).rounded())
+    warn("conspectus startup: +\(ms) ms \(what)")
+}
+
 // Headless icon dump: `conspectus --icon <path>` renders the app icon to a PNG
 // and exits (install-app.sh turns it into an .icns). Handled before anything
 // else so the <path> argument is never mistaken for a start directory. Single
