@@ -272,13 +272,13 @@ extension Panel {
         return s
     }
 
-    /// Right side of the shortcut bar — the fixed key/label pairs, dimmed
-    /// against the state on the left: they are reference, not news.
+    /// Right side of the shortcut bar — the fixed key/label pairs, in the
+    /// same colors as the tip on the left (dimming them cost legibility).
     private func hintShortcutLine() -> NSAttributedString {
-        let fg = nsColor(activePalette().fg)
+        let pal = activePalette()
         let font = chromeBarFont()
-        let keyColor = fg.withAlphaComponent(0.75)
-        let labelColor = fg.withAlphaComponent(0.45)
+        let keyColor = nsColor(pal.ansi[3])                          // yellow accent
+        let labelColor = nsColor(pal.fg).withAlphaComponent(0.8)
         let s = NSMutableAttributedString()
         for (i, hint) in shortcutHints.enumerated() {
             if i > 0 { s.append(NSAttributedString(string: "   ", attributes: [.font: font])) }

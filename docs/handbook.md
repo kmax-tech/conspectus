@@ -220,7 +220,7 @@ The same file operations sit in the menu bar's **File** menu, Finder-style (Open
 
 ## Shortcut bar
 
-A slim status bar at the bottom shows the most-used shortcuts until the muscle memory sits — yazi's defaults plus conspectus's own keys. It is laid out like a status line: on the left the one thing that changes (the tip of the day, the yank buffer, a waiting re-theme), on the right the fixed shortcuts, dimmed. On a narrow window the shortcuts truncate; the left side keeps its place.
+A slim status bar at the bottom shows the most-used shortcuts until the muscle memory sits — yazi's defaults plus conspectus's own keys. It is laid out like a status line: on the left the one thing that changes (the tip of the day, the yank buffer, a waiting re-theme), on the right the fixed shortcuts. On a narrow window the shortcuts truncate; the left side keeps its place.
 
     💡 , s folder sizes            y→p copy   x→p move   d trash   r rename   a new   cc path   …
 
