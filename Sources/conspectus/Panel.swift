@@ -110,6 +110,9 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     var outerSplit: NSSplitView!
     var bottomTerm: LocalProcessTerminalView?
     var hintBar: NSView!
+    /// Shortcut bar, left: the state that changes (re-theme, yank buffer, tip).
+    var hintStateText: NSTextField!
+    /// Shortcut bar, right: the fixed key/label pairs.
     var hintText: NSTextField!
     var cheatPanel: NSPanel?
     var cheatText: NSTextView?

@@ -191,58 +191,95 @@ extension Panel {
         pane.frame = NSRect(x: 0, y: mainH + outerSplit.dividerThickness, width: w, height: termH)
     }
 
-    /// Build the shortcut bar: one line of key/label pairs in the theme
-    /// colors, centered, truncating on narrow windows.
+    /// Build the shortcut bar, laid out like a status line: the state that
+    /// changes (`hintStateText`) on the left, the fixed key/label pairs
+    /// (`hintText`) on the right. The state keeps its full width; the
+    /// shortcuts get what is left and truncate at the tail on narrow windows.
     func buildHintBar() {
         hintBar = NSView(frame: NSRect(x: 0, y: 0, width: 1340, height: chromeBarHeight))
         hintBar.autoresizingMask = [.width]
-        hintText = NSTextField(labelWithString: "")
-        hintText.isBordered = false
-        hintText.drawsBackground = false
-        hintText.lineBreakMode = .byTruncatingTail
-        hintText.alignment = .center
-        hintBar.addSubview(hintText)
+        hintStateText = makeHintLabel(alignment: .left)
+        hintText = makeHintLabel(alignment: .right)
+        // The state wins the width: it neither stretches nor gets squeezed
+        // while the shortcuts can still give way.
+        hintStateText.setContentHuggingPriority(.required, for: .horizontal)
+        hintStateText.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        hintText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        NSLayoutConstraint.activate([
+            hintStateText.leadingAnchor.constraint(equalTo: hintBar.leadingAnchor, constant: chromeBarInset),
+            hintStateText.centerYAnchor.constraint(equalTo: hintBar.centerYAnchor),
+            hintText.leadingAnchor.constraint(greaterThanOrEqualTo: hintStateText.trailingAnchor,
+                                              constant: hintStateGap),
+            hintText.trailingAnchor.constraint(equalTo: hintBar.trailingAnchor, constant: -chromeBarInset),
+            hintText.centerYAnchor.constraint(equalTo: hintBar.centerYAnchor),
+        ])
         BarEdgeView.attach(to: hintBar, edge: .top)
         styleHintBar()
     }
 
-    /// (Re-)render the shortcut bar in the active palette; called on build
-    /// and whenever the system appearance changes.
+    /// One single-line label of the shortcut bar, added to it and positioned
+    /// by constraints.
+    private func makeHintLabel(alignment: NSTextAlignment) -> NSTextField {
+        let label = NSTextField(labelWithString: "")
+        label.lineBreakMode = .byTruncatingTail
+        label.alignment = alignment
+        label.translatesAutoresizingMaskIntoConstraints = false
+        hintBar.addSubview(label)
+        return label
+    }
+
+    /// (Re-)render the shortcut bar in the active palette; called on build,
+    /// whenever the state on the left changes, and on appearance changes.
     func styleHintBar() {
-        guard let hintBar = hintBar, let hintText = hintText else { return }
-        let pal = activePalette()
+        guard let hintBar = hintBar, let hintText = hintText, let hintStateText = hintStateText else { return }
         hintBar.wantsLayer = true
-        hintBar.layer?.backgroundColor = nsColor(pal.bg).cgColor
+        hintBar.layer?.backgroundColor = nsColor(activePalette().bg).cgColor
+        hintStateText.attributedStringValue = hintStateLine()
+        hintText.attributedStringValue = hintShortcutLine()
+    }
+
+    /// Left side of the shortcut bar — the one slot that changes: a pending
+    /// yazi re-theme first (it waits on something the user can finish or
+    /// clear), then the yank buffer while one exists, the tip of the day
+    /// otherwise. The yank line mirrors yazi's badge colors (green = copied,
+    /// red = cut) and says WHAT is in the buffer, which yazi itself no longer
+    /// shows once you navigate away. Empty when none of them applies.
+    private func hintStateLine() -> NSAttributedString {
+        let pal = activePalette()
         let font = chromeBarFont()
         let keyColor = nsColor(pal.ansi[3])                          // yellow accent
         let labelColor = nsColor(pal.fg).withAlphaComponent(0.8)
         let s = NSMutableAttributedString()
-        // Front slot: a pending yazi re-theme first (it waits on something the
-        // user can finish or clear), then the yank buffer while one exists,
-        // the tip of the day otherwise — the bar truncates at the tail on
-        // narrow windows, and the one line that changes is the one worth
-        // keeping visible. The yank line mirrors yazi's badge colors (green =
-        // copied, red = cut) and says WHAT is in the buffer, which yazi itself
-        // no longer shows once you navigate away.
         if let note = yaziRethemeNote {
-            s.append(NSAttributedString(string: "🎨 " + note + "   ·   ",
+            s.append(NSAttributedString(string: "🎨 " + note,
                                         attributes: [.font: font, .foregroundColor: keyColor]))
         } else if !yaziRethemePending.isEmpty {
             let waiting = rethemeWaitSummary(pending: yaziRethemePending, refusals: yaziRethemeRefusals)
-            s.append(NSAttributedString(string: "🎨 " + waiting + "   ·   ",
+            s.append(NSAttributedString(string: "🎨 " + waiting,
                                         attributes: [.font: font, .foregroundColor: keyColor]))
         } else if let yank = yankState, let summary = yankHintSummary(yank) {
             let modeColor = nsColor(pal.ansi[yank.isCut ? 1 : 2])
             s.append(NSAttributedString(string: "⧉ " + summary,
                                         attributes: [.font: font, .foregroundColor: modeColor]))
-            s.append(NSAttributedString(string: " — p paste · Y cancel   ·   ",
+            s.append(NSAttributedString(string: " — p paste · Y cancel",
                                         attributes: [.font: font, .foregroundColor: labelColor]))
         } else if let tip = tipOfTheDay(on: Date()) {
             s.append(NSAttributedString(string: "💡 " + tip.keys + " ",
                                         attributes: [.font: font, .foregroundColor: keyColor]))
-            s.append(NSAttributedString(string: tip.short + "   ·   ",
+            s.append(NSAttributedString(string: tip.short,
                                         attributes: [.font: font, .foregroundColor: labelColor]))
         }
+        return s
+    }
+
+    /// Right side of the shortcut bar — the fixed key/label pairs, dimmed
+    /// against the state on the left: they are reference, not news.
+    private func hintShortcutLine() -> NSAttributedString {
+        let fg = nsColor(activePalette().fg)
+        let font = chromeBarFont()
+        let keyColor = fg.withAlphaComponent(0.75)
+        let labelColor = fg.withAlphaComponent(0.45)
+        let s = NSMutableAttributedString()
         for (i, hint) in shortcutHints.enumerated() {
             if i > 0 { s.append(NSAttributedString(string: "   ", attributes: [.font: font])) }
             s.append(NSAttributedString(string: hint.key + " ",
@@ -250,11 +287,7 @@ extension Panel {
             s.append(NSAttributedString(string: hint.label,
                                         attributes: [.font: font, .foregroundColor: labelColor]))
         }
-        hintText.attributedStringValue = s
-        hintText.sizeToFit()
-        hintText.frame = NSRect(x: chromeBarInset, y: (chromeBarHeight - hintText.frame.height) / 2,
-                                width: hintBar.bounds.width - 2 * chromeBarInset, height: hintText.frame.height)
-        hintText.autoresizingMask = [.width]
+        return s
     }
 
     /// FIFO handler: yazi's yank buffer changed (`@YANK:` message body).

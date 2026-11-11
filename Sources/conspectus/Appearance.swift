@@ -35,6 +35,8 @@ func chromeDividerColor() -> NSColor { nsColor(activePalette().fg).withAlphaComp
 // (`BarEdgeView`), so they read as one system.
 let chromeBarHeight: CGFloat = 24
 let chromeBarInset: CGFloat = 10
+/// Least distance between the shortcut bar's state (left) and its shortcuts (right).
+let hintStateGap: CGFloat = 24
 func chromeBarFont() -> NSFont { terminalFont(size: 11) }
 
 /// The 1-pt hairline that separates a bar from the content it belongs to.
