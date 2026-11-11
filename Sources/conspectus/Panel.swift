@@ -383,17 +383,6 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
         buildOuterSplit()
         buildHintBar()
         buildWindow()
-        // Start yazi as soon as its terminal has its final size (the window
-        // frame is restored in buildWindow), not after menu, icon and
-        // activation: the login shell and yazi boot while the rest of the
-        // chrome is built (measured 2026-11-11, six alternating launches:
-        // yazi's first message at about +400 ms instead of +430 ms). Not earlier — a resize that lands in
-        // yazi's terminal probe at startup can kill it (NOTES.md, EINTR) —
-        // and for the same reason not in the modes that re-divide the panes
-        // below: there the pane starts right before that re-division, as
-        // it always did, so the resize reaches a shell that has not begun.
-        let panesChangeAfterBuild = splitMode || tripleMode || ideMode
-        if !panesChangeAfterBuild { launchFirstPane() }
         addTitlebarButtons()
 
         window.makeKeyAndOrderFront(nil)
@@ -403,7 +392,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
         NSApp.applicationIconImage = conspectusIcon()   // Dock / Cmd-Tab icon
         NSApp.activate(ignoringOtherApps: true)
 
-        if panesChangeAfterBuild { launchFirstPane() }
+        launchFirstPane()
         startFifoReader()
         // Resolve external CLIs once (no per-use login shell): `ya` for clicks,
         // `bat` for text-preview syntax highlighting.
