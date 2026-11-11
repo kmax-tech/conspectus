@@ -14,23 +14,24 @@ import ConspectusCore
 // `git fetch` per repository, cached by repository root. A directory that
 // is both (a CVS checkout inside a git repo) is answered as CVS.
 
-let vcsBarHeight: CGFloat = 22
-
 extension Panel {
     /// Build the strip (hidden until a versioned file previews). Side
     /// effects: creates `vcsBar`/`vcsBarText`.
     func buildVCSBar() {
-        vcsBar = NSView(frame: NSRect(x: 0, y: rightContainer.bounds.height - vcsBarHeight,
-                                      width: rightContainer.bounds.width, height: vcsBarHeight))
+        vcsBar = NSView(frame: NSRect(x: 0, y: rightContainer.bounds.height - chromeBarHeight,
+                                      width: rightContainer.bounds.width, height: chromeBarHeight))
         vcsBar.autoresizingMask = [.width, .minYMargin]
         vcsBar.wantsLayer = true
         vcsBar.isHidden = true
         vcsBarText = NSTextField(labelWithString: "")
-        vcsBarText.font = terminalFont(size: 11)
+        vcsBarText.font = chromeBarFont()
         vcsBarText.lineBreakMode = .byTruncatingMiddle
-        vcsBarText.frame = NSRect(x: 10, y: 0, width: vcsBar.bounds.width - 20, height: vcsBarHeight)
+        vcsBarText.sizeToFit()   // one line of the bar font; centred below
+        vcsBarText.frame = NSRect(x: chromeBarInset, y: ((chromeBarHeight - vcsBarText.frame.height) / 2).rounded(),
+                                  width: vcsBar.bounds.width - 2 * chromeBarInset, height: vcsBarText.frame.height)
         vcsBarText.autoresizingMask = [.width]
         vcsBar.addSubview(vcsBarText)
+        BarEdgeView.attach(to: vcsBar, edge: .bottom)
         styleVCSBar()
     }
 
@@ -49,7 +50,7 @@ extension Panel {
         guard vcsBar.isHidden == visible else { return }
         vcsBar.isHidden = !visible
         var area = rightContainer.bounds
-        if visible { area.size.height -= vcsBarHeight }
+        if visible { area.size.height -= chromeBarHeight }
         for v in [preview, pdfPane, textPane, imageView, folderScroll] as [NSView?] {
             v?.frame = area
         }
@@ -122,7 +123,7 @@ extension Panel {
     /// Head in the foreground color, verdict in the sign's color.
     private func renderVCSBar(_ line: VCSFileLine) {
         let pal = activePalette()
-        let font = terminalFont(size: 11)
+        let font = chromeBarFont()
         let out = NSMutableAttributedString(string: line.head + "  — ", attributes: [
             .font: font, .foregroundColor: nsColor(pal.fg)])
         let color = line.status == .clean ? nsColor(pal.fg).withAlphaComponent(listingDimAlpha)

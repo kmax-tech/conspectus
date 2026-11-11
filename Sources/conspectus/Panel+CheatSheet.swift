@@ -6,7 +6,6 @@ import ConspectusCore
 
 // Bottom shortcut bar: training wheels until the muscle memory sits.
 // Toggled with ⌘/ ; visibility persists across launches (UserDefaults).
-let hintBarHeight: CGFloat = 26
 let showHintsKey = "ConspectusShowHints"
 
 // The most-used yazi keys (defaults) plus conspectus's own shortcuts.

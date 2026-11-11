@@ -66,8 +66,8 @@ extension Panel {
         textPane = NSView(frame: rightContainer.bounds)
         textPane.autoresizingMask = [.width, .height]
 
-        textBar = NSView(frame: NSRect(x: 0, y: textPane.bounds.height - pdfBarHeight,
-                                       width: textPane.bounds.width, height: pdfBarHeight))
+        textBar = NSView(frame: NSRect(x: 0, y: textPane.bounds.height - chromeBarHeight,
+                                       width: textPane.bounds.width, height: chromeBarHeight))
         textBar.autoresizingMask = [.width, .minYMargin]
         textBar.wantsLayer = true
         // rendered (eye) ↔ source (code) toggle — like the Claude viewer.
@@ -79,15 +79,17 @@ extension Panel {
         mdSegment.setToolTip("Rendered", forSegment: 0)
         mdSegment.setToolTip("Source", forSegment: 1)
         mdSegment.selectedSegment = markdownRender ? 0 : 1
+        mdSegment.controlSize = .small   // the regular size is as tall as the bar itself
         mdSegment.translatesAutoresizingMaskIntoConstraints = false
         textBar.addSubview(mdSegment)
+        BarEdgeView.attach(to: textBar, edge: .bottom)
         NSLayoutConstraint.activate([
-            mdSegment.trailingAnchor.constraint(equalTo: textBar.trailingAnchor, constant: -10),
+            mdSegment.trailingAnchor.constraint(equalTo: textBar.trailingAnchor, constant: -chromeBarInset),
             mdSegment.centerYAnchor.constraint(equalTo: textBar.centerYAnchor),
         ])
 
         textScroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: textPane.bounds.width,
-                                                height: textPane.bounds.height - pdfBarHeight))
+                                                height: textPane.bounds.height - chromeBarHeight))
         textScroll.hasVerticalScroller = true
         textScroll.autoresizingMask = [.width, .height]
         textView = IntentFocusTextView(frame: textScroll.bounds)
@@ -192,7 +194,7 @@ extension Panel {
     /// Build the shortcut bar: one line of key/label pairs in the theme
     /// colors, centered, truncating on narrow windows.
     func buildHintBar() {
-        hintBar = NSView(frame: NSRect(x: 0, y: 0, width: 1340, height: hintBarHeight))
+        hintBar = NSView(frame: NSRect(x: 0, y: 0, width: 1340, height: chromeBarHeight))
         hintBar.autoresizingMask = [.width]
         hintText = NSTextField(labelWithString: "")
         hintText.isBordered = false
@@ -200,6 +202,7 @@ extension Panel {
         hintText.lineBreakMode = .byTruncatingTail
         hintText.alignment = .center
         hintBar.addSubview(hintText)
+        BarEdgeView.attach(to: hintBar, edge: .top)
         styleHintBar()
     }
 
@@ -210,7 +213,7 @@ extension Panel {
         let pal = activePalette()
         hintBar.wantsLayer = true
         hintBar.layer?.backgroundColor = nsColor(pal.bg).cgColor
-        let font = terminalFont(size: 11)
+        let font = chromeBarFont()
         let keyColor = nsColor(pal.ansi[3])                          // yellow accent
         let labelColor = nsColor(pal.fg).withAlphaComponent(0.8)
         let s = NSMutableAttributedString()
@@ -249,8 +252,8 @@ extension Panel {
         }
         hintText.attributedStringValue = s
         hintText.sizeToFit()
-        hintText.frame = NSRect(x: 8, y: (hintBarHeight - hintText.frame.height) / 2,
-                                width: hintBar.bounds.width - 16, height: hintText.frame.height)
+        hintText.frame = NSRect(x: chromeBarInset, y: (chromeBarHeight - hintText.frame.height) / 2,
+                                width: hintBar.bounds.width - 2 * chromeBarInset, height: hintText.frame.height)
         hintText.autoresizingMask = [.width]
     }
 
@@ -273,8 +276,8 @@ extension Panel {
         guard let content = window?.contentView else { return }
         let visible = UserDefaults.standard.bool(forKey: showHintsKey)
         hintBar.isHidden = !visible
-        let barH = visible ? hintBarHeight : 0
-        hintBar.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: hintBarHeight)
+        let barH = visible ? chromeBarHeight : 0
+        hintBar.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: chromeBarHeight)
         outerSplit.frame = NSRect(x: 0, y: barH, width: content.bounds.width,
                                   height: content.bounds.height - barH)
         layoutOuterPanes()

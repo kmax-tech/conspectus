@@ -606,7 +606,7 @@ extension Panel {
         textBar.isHidden = !isMd
         mdSegment.selectedSegment = markdownRender ? 0 : 1
         textScroll.frame = isMd
-            ? NSRect(x: 0, y: 0, width: textPane.bounds.width, height: textPane.bounds.height - pdfBarHeight)
+            ? NSRect(x: 0, y: 0, width: textPane.bounds.width, height: textPane.bounds.height - chromeBarHeight)
             : textPane.bounds
         let renderMd = markdownRender && isMd
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in

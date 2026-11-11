@@ -8,8 +8,6 @@ import ConspectusCore
 // the preview version of perlege's `r`). Buttons mirror what the keys do when
 // the pane is focused (J/K, +/-, f, s), so mouse-only use needs no keyboard.
 
-let pdfBarHeight: CGFloat = 28
-
 extension Panel {
     /// Build the PDF pane: toolbar on top, the PDFKit view below. The PANE is
     /// what covers the Quick Look view; both children are ours, so
@@ -18,13 +16,13 @@ extension Panel {
         pdfPane = NSView(frame: rightContainer.bounds)
         pdfPane.autoresizingMask = [.width, .height]
 
-        pdfBar = NSView(frame: NSRect(x: 0, y: pdfPane.bounds.height - pdfBarHeight,
-                                      width: pdfPane.bounds.width, height: pdfBarHeight))
+        pdfBar = NSView(frame: NSRect(x: 0, y: pdfPane.bounds.height - chromeBarHeight,
+                                      width: pdfPane.bounds.width, height: chromeBarHeight))
         pdfBar.autoresizingMask = [.width, .minYMargin]
         pdfBar.wantsLayer = true
 
         pdfView = IntentFocusPDFView(frame: NSRect(x: 0, y: 0, width: pdfPane.bounds.width,
-                                                   height: pdfPane.bounds.height - pdfBarHeight))
+                                                   height: pdfPane.bounds.height - chromeBarHeight))
         pdfView.autoresizingMask = [.width, .height]
         pdfView.autoScales = true
         pdfView.displayMode = pdfPreviewMode == "continuous" ? .singlePageContinuous : .singlePage
@@ -57,7 +55,7 @@ extension Panel {
 
     private func barLabel() -> NSTextField {
         let l = NSTextField(labelWithString: "")
-        l.font = terminalFont(size: 11)
+        l.font = chromeBarFont()
         l.alignment = .center
         return l
     }
@@ -81,10 +79,11 @@ extension Panel {
         let stack = NSStackView(views: controls)
         stack.orientation = .horizontal
         stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: chromeBarInset, bottom: 0, right: chromeBarInset)
         stack.frame = pdfBar.bounds
         stack.autoresizingMask = [.width, .height]
         pdfBar.addSubview(stack)
+        BarEdgeView.attach(to: pdfBar, edge: .bottom)
     }
 
     // MARK: bar actions — same paths the keys take, so behavior can't diverge.

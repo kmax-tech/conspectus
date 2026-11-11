@@ -29,6 +29,36 @@ func chromeAccentColor() -> NSColor { nsColor(activePalette().ansi[4]) }
 /// divider colour is tuned for stock gray chrome, not for our palette).
 func chromeDividerColor() -> NSColor { nsColor(activePalette().fg).withAlphaComponent(0.14) }
 
+// The four bars of the window — the PDF controls, the markdown toggle, the
+// VCS line and the shortcut bar — share one height, one side inset and one
+// font, and each is closed off against its content by a hairline
+// (`BarEdgeView`), so they read as one system.
+let chromeBarHeight: CGFloat = 24
+let chromeBarInset: CGFloat = 10
+func chromeBarFont() -> NSFont { terminalFont(size: 11) }
+
+/// The 1-pt hairline that separates a bar from the content it belongs to.
+/// Draws `chromeDividerColor` on every draw and redisplays itself when the
+/// appearance flips, so it needs no entry in the theme-change handler.
+final class BarEdgeView: NSView {
+    enum Edge { case top, bottom }
+
+    /// Add a hairline along `edge` of `bar`; it follows the bar's width.
+    static func attach(to bar: NSView, edge: Edge) {
+        let y = edge == .top ? bar.bounds.height - 1 : 0
+        let line = BarEdgeView(frame: NSRect(x: 0, y: y, width: bar.bounds.width, height: 1))
+        line.autoresizingMask = edge == .top ? [.width, .minYMargin] : [.width, .maxYMargin]
+        bar.addSubview(line)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+    override func draw(_ dirtyRect: NSRect) {
+        chromeDividerColor().setFill()
+        bounds.fill(using: .sourceOver)
+    }
+}
+
 /// bat theme matching the app's palette (Catppuccin Latte/Mocha, same as the
 /// terminal + yazi), or the user's `BAT_THEME` if they set one. Both Catppuccin
 /// bat themes ship with recent bat; a missing theme makes bat fall back to its
