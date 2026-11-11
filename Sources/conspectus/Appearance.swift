@@ -20,6 +20,15 @@ func systemIsDark() -> Bool {
 
 func activePalette() -> Palette { systemIsDark() ? mocha : latte }
 
+/// The one accent of the window chrome (Catppuccin blue): the focused pane's
+/// border and the titlebar toggles that are switched on.
+func chromeAccentColor() -> NSColor { nsColor(activePalette().ansi[4]) }
+
+/// Hairline between panes: the text colour at low alpha over the palette
+/// background, so the line stays quiet in both Latte and Mocha (the system
+/// divider colour is tuned for stock gray chrome, not for our palette).
+func chromeDividerColor() -> NSColor { nsColor(activePalette().fg).withAlphaComponent(0.14) }
+
 /// bat theme matching the app's palette (Catppuccin Latte/Mocha, same as the
 /// terminal + yazi), or the user's `BAT_THEME` if they set one. Both Catppuccin
 /// bat themes ship with recent bat; a missing theme makes bat fall back to its

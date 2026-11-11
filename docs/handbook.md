@@ -178,7 +178,7 @@ Whenever a tab enters a mount point or anything below it — `cd`, a click, `con
 
 Two **yazi panes** instead of terminal + preview — an orthodox (Norton/Total Commander) layout. Each pane is a separate yazi instance; they share yanked files via yazi's DDS, so **`y` in one pane, `p` in the other copies between them**. Focus a pane by clicking it.
 
-The layout is two independent toggles — the second yazi pane (**⌘D** or the titlebar **`Split` button**) and the preview pane (**⌘E**, always rightmost):
+The layout is two independent toggles — the second yazi pane (**⌘D** or the split icon in the titlebar) and the preview pane (**⌘E** or the sidebar icon next to it, always rightmost):
 
 | second pane | preview | layout |
 |---|---|---|

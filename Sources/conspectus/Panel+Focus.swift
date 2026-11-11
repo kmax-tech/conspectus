@@ -389,7 +389,7 @@ extension Panel {
         update(path)
     }
 
-    /// Subtle gray border on the focused pane — shown only while more than
+    /// Thin accent border on the focused pane — shown only while more than
     /// one focusable target exists (a lone pane stays clean). The preview's
     /// border is drawn by its dedicated overlay (see PassthroughBorderView).
     func updateFocusBorders() {
@@ -401,7 +401,7 @@ extension Panel {
         if previewAttached { targets.append((previewFocusRing, previewHasFocus(fr))) }
         if let bt = bottomTerm, let pane = bottomPane { targets.append((pane, fr === bt)) }
         let show = targets.count > 1
-        let color = nsColor(activePalette().fg).withAlphaComponent(0.25).cgColor
+        let color = chromeAccentColor().cgColor
         let pinColor = NSColor.systemYellow.withAlphaComponent(0.9).cgColor
         for (view, focused) in targets {
             view.wantsLayer = true
@@ -412,7 +412,7 @@ extension Panel {
                 view.layer?.borderWidth = 2
                 view.layer?.borderColor = pinColor
             } else {
-                view.layer?.borderWidth = (show && focused) ? 2 : 0
+                view.layer?.borderWidth = (show && focused) ? focusBorderWidth : 0
                 view.layer?.borderColor = color
             }
         }

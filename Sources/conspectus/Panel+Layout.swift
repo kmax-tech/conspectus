@@ -7,6 +7,13 @@ import SwiftTerm
 // and the preview pane (⌘E, always rightmost); the bottom terminal (⌘J)
 // hangs below both in the outer split.
 
+/// Split view whose thin divider is drawn in the palette instead of the system
+/// divider colour. The colour is read on every draw, so a theme change only
+/// needs a redisplay (`styleWindowChrome`).
+final class PaletteSplitView: NSSplitView {
+    override var dividerColor: NSColor { chromeDividerColor() }
+}
+
 extension Panel {
     /// Build the right pane: Quick Look preview (files) stacked with a
     /// directory listing (folders); `update` toggles which one is visible.
@@ -140,7 +147,7 @@ extension Panel {
 
     /// Build the split view holding terminal (left) and preview (right).
     func buildSplitView() {
-        split = NSSplitView(frame: NSRect(x: 0, y: 0, width: 1340, height: 900))
+        split = PaletteSplitView(frame: NSRect(x: 0, y: 0, width: 1340, height: 900))
         split.isVertical = true            // vertical divider -> panes side by side
         split.dividerStyle = .thin
         split.delegate = self              // keep proportions on resize, min widths
@@ -155,7 +162,7 @@ extension Panel {
     /// Build the outer vertical stack: the pane split on top, optionally the
     /// bottom terminal (⌘J) below it.
     func buildOuterSplit() {
-        outerSplit = NSSplitView(frame: NSRect(x: 0, y: 0, width: 1340, height: 900))
+        outerSplit = PaletteSplitView(frame: NSRect(x: 0, y: 0, width: 1340, height: 900))
         outerSplit.isVertical = false      // horizontal divider -> stacked panes
         outerSplit.dividerStyle = .thin
         outerSplit.delegate = self
@@ -299,6 +306,7 @@ extension Panel {
         content.addSubview(hintBar)
         content.addSubview(outerSplit)
         window.contentView = content
+        styleWindowChrome()
         applyHintBarVisibility()
         if !window.setFrameUsingName("ConspectusMain") { window.center() }
         window.setFrameAutosaveName("ConspectusMain")
@@ -307,33 +315,60 @@ extension Panel {
         }
     }
 
+    /// Paint the window chrome in the active palette: the titlebar is
+    /// transparent and shows the window background, so titlebar, panes and
+    /// bars read as one surface; the dividers redraw in the palette hairline.
+    /// Called on build and on every appearance change.
+    func styleWindowChrome() {
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = nsColor(activePalette().bg)
+        split.needsDisplay = true
+        outerSplit.needsDisplay = true
+        styleTitlebarButtons()
+    }
+
     /// Titlebar toggles for the two panes (second yazi, Quick Look preview) —
-    /// clicks never fight yazi for the keyboard. Their on/off state mirrors
-    /// the actual layout.
+    /// clicks never fight yazi for the keyboard. Borderless icons; whether
+    /// one is "on" is read from the actual layout (`styleTitlebarButtons`).
     func addTitlebarButtons() {
-        splitButton = makeToggleButton(title: " Split ", symbol: "rectangle.split.2x1",
-                                       action: #selector(toggleSecondPane))
-        previewButton = makeToggleButton(title: " Preview ", symbol: "eye",
-                                         action: #selector(togglePreviewPane))
-        previewButton.state = previewAttached ? .on : .off
-        let stack = NSStackView(views: [previewButton, splitButton])
+        splitButton = makeTitlebarButton(symbol: "rectangle.split.2x1", tip: "Split pane (⌘D)",
+                                         action: #selector(toggleSecondPane))
+        previewButton = makeTitlebarButton(symbol: "sidebar.right", tip: "Preview pane (⌘E)",
+                                           action: #selector(togglePreviewPane))
+        let stack = NSStackView(views: [splitButton, previewButton])
         stack.orientation = .horizontal
-        stack.spacing = 6
+        stack.spacing = 4
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 10)
         let acc = NSTitlebarAccessoryViewController()
         acc.layoutAttribute = .right
         acc.view = stack
         window.addTitlebarAccessoryViewController(acc)
+        styleTitlebarButtons()
     }
 
-    func makeToggleButton(title: String, symbol: String, action: Selector) -> NSButton {
-        let btn = NSButton(title: title, target: self, action: action)
-        btn.setButtonType(.pushOnPushOff)
-        btn.bezelStyle = .rounded
-        if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
-            btn.image = img; btn.imagePosition = .imageLeading
+    /// One borderless icon button for the titlebar; the tooltip names the
+    /// action and its key, since the icon carries no label.
+    func makeTitlebarButton(symbol: String, tip: String, action: Selector) -> NSButton {
+        guard let img = NSImage(systemSymbolName: symbol, accessibilityDescription: tip) else {
+            die("conspectus: SF Symbol '\(symbol)' missing — titlebar button cannot be drawn")
         }
-        btn.sizeToFit()
+        let btn = NSButton(image: img, target: self, action: action)
+        btn.setButtonType(.momentaryPushIn)
+        btn.isBordered = false
+        btn.toolTip = tip
+        btn.widthAnchor.constraint(equalToConstant: 26).isActive = true
+        btn.heightAnchor.constraint(equalToConstant: 22).isActive = true
         return btn
+    }
+
+    /// Tint the titlebar toggles from the layout they mirror: accent while the
+    /// pane is shown, dimmed text colour while it is not. No-op before the
+    /// buttons exist (the window chrome is styled first).
+    func styleTitlebarButtons() {
+        guard let splitButton = splitButton, let previewButton = previewButton else { return }
+        let off = nsColor(activePalette().fg).withAlphaComponent(0.55)
+        splitButton.contentTintColor = term2 != nil ? chromeAccentColor() : off
+        previewButton.contentTintColor = previewAttached ? chromeAccentColor() : off
     }
 
     // Minimal main menu so the app is keyboard-centric: menu key equivalents are
@@ -624,7 +659,6 @@ extension Panel {
                               "CONSPECTUS_TABS_FILE": tabsFileR,
                               "CONSPECTUS_TABS_RESTORE": tabsRestoreDefault ? "1" : "0"])
         window.makeFirstResponder(t2)
-        splitButton?.state = .on
         updateTitle()
     }
 
@@ -710,7 +744,6 @@ extension Panel {
             attachPreview()     // a lone terminal defeats the app's purpose
         }
         window.makeFirstResponder(term)
-        splitButton?.state = .off
         updateTitle()
     }
 
@@ -724,7 +757,6 @@ extension Panel {
         if previewPinned { previewPinned = false; pinMenuItem?.state = .off }  // pin is meaningless with no pane
         rightContainer.removeFromSuperview()
         redistributePanes()
-        previewButton?.state = .off
         updateTitle()
     }
 
@@ -736,7 +768,6 @@ extension Panel {
         rebuildPreview()
         redistributePanes()
         refreshCurrentPreview()   // dedup-free: the palette may have changed while detached
-        previewButton?.state = .on
         updateTitle()
     }
 
@@ -797,6 +828,7 @@ extension Panel {
         default:            window.title = "conspectus"
         }
         updateFocusBorders()   // pane set changed — the indicator set changes with it
+        styleTitlebarButtons()
     }
 
     // MARK: NSSplitViewDelegate — window resize must not collapse a pane.

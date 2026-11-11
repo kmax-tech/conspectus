@@ -46,6 +46,9 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     var term2Pane: NSView?
     var bottomPane: NSView?
     let termPadding: CGFloat = 8
+    /// Width of the accent border on the focused pane (the pinned preview's
+    /// yellow border stays at 2 so the two states never look alike).
+    let focusBorderWidth: CGFloat = 1
     var preview: IntentFocusPreviewView!
     var pdfView: IntentFocusPDFView!
     /// PDF preview chrome: pane = toolbar + pdfView (the unit that covers the
@@ -524,6 +527,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
                 self.styleHintBar()
                 self.styleCheatSheet()
                 self.styleTermPanes()
+                self.styleWindowChrome()
                 self.updateFocusBorders()
                 // Same path, new palette: bypass the text/pdf dedups, or the
                 // markdown keeps its old-palette colours on the new background.
