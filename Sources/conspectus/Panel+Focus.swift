@@ -75,8 +75,8 @@ final class PassthroughBorderView: NSView {
 /// flips pages). Same focus-by-intent contract as the Quick Look view: wheel
 /// works unfocused; focus is granted deliberately by ⌥→ or a click in the
 /// pane. Focused, it answers to perlege's bindings (shared/keymap.json is the
-/// reference): J/]/space next page, K/[ previous, +/- zoom, f fit, s toggles
-/// single ↔ continuous.
+/// reference) — `keyDown` below is the list; the cheat sheet and the handbook
+/// repeat it for the user and must follow it.
 final class IntentFocusPDFView: PDFView {
     var allowFocus = false
     /// Return to the yazi pane — set by the Panel; `h`/← invoke it so h/l

@@ -23,7 +23,7 @@ extension Panel {
     /// (⌘E), so printing works in `split` mode too. Folders, and types with no
     /// native renderer, refuse loudly instead of printing something wrong.
     ///
-    /// ⌥⌘P, not ⌘P: ⌘P pins the preview and ⌘⇧P is the per-folder preview
+    /// ⌥⌘P, not ⌘P: ⌘P pins the preview and ⇧⌘P is the per-folder preview
     /// switch — both older than this. ⌥⌘P puts print next to ⌥⌘R (reveal in
     /// Finder), the other "act on the previewed file" command.
     /// Side effects: runs a print operation as a sheet on the window.

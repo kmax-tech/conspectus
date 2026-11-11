@@ -74,7 +74,7 @@ extension Panel {
         }
     }
 
-    /// Menu action: previous / next yazi tab (⌘⇧[ / ⌘⇧] — the cross-tool tab
+    /// Menu action: previous / next yazi tab (⇧⌘[ / ⇧⌘] — the cross-tool tab
     /// idiom of kitty and WezTerm, dotfiles `keybindings.md`).
     @objc func tabPrevious() { goTab("prev") }
     @objc func tabNext() { goTab("next") }

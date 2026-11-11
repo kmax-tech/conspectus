@@ -47,10 +47,10 @@ extension Panel {
     func updateNoteButton() {
         guard let b = noteButton else { return }
         let (symbol, tip): (String, String) = activeNotePinned
-            ? ("pin.fill", "Note gepinnt — n/Klick löst den Pin (auch: :ConspectusUnpin in nvim)")
+            ? ("pin.fill", "Note pinned — n / click unpins (also :ConspectusUnpin in nvim)")
             : (activeNote != nil
-                ? ("note.text", "Note im Editor öffnen + pinnen (n)")
-                : ("note.text.badge.plus", "Note anlegen (n) — <name>.md neben dem PDF"))
+                ? ("note.text", "Open + pin the note in the editor (n)")
+                : ("note.text.badge.plus", "Create the note (n) — <name>.md next to the PDF"))
         b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip) ?? b.image
         b.toolTip = tip
     }

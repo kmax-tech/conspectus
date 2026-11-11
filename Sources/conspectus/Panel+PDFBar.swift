@@ -5,8 +5,9 @@ import ConspectusCore
 // The perlege-style control strip above the PDF preview: page stepper with
 // live "n / total", zoom group with live percentage, fit, single↔continuous
 // toggle, and a recolor toggle (dark rendering via CoreImage layer filters —
-// the preview version of perlege's `r`). Buttons mirror what the keys do when
-// the pane is focused (J/K, +/-, f, s), so mouse-only use needs no keyboard.
+// the preview version of perlege's `r`; a button only, no key here). The other
+// buttons mirror what the keys do when the pane is focused — the key list is
+// in `IntentFocusPDFView.keyDown` — so mouse-only use needs no keyboard.
 
 extension Panel {
     /// Build the PDF pane: toolbar on top, the PDFKit view below. The PANE is
@@ -63,17 +64,17 @@ extension Panel {
     private func buildPDFBarControls() {
         pdfPageLabel = barLabel()
         pdfZoomLabel = barLabel()
-        noteButton = barButton("note.text", "Note im Editor öffnen (n)", #selector(openPDFNote))
+        noteButton = barButton("note.text", "Open + pin the note in the editor (n)", #selector(openPDFNote))
         let controls: [NSView] = [
-            barButton("chevron.left", "Vorherige Seite (K)", #selector(pdfPrevPage)),
+            barButton("chevron.left", "Previous page (K)", #selector(pdfPrevPage)),
             pdfPageLabel,
-            barButton("chevron.right", "Nächste Seite (J)", #selector(pdfNextPage)),
+            barButton("chevron.right", "Next page (J)", #selector(pdfNextPage)),
             barButton("minus.magnifyingglass", "Zoom − (-)", #selector(pdfZoomOut)),
             pdfZoomLabel,
             barButton("plus.magnifyingglass", "Zoom + (+)", #selector(pdfZoomIn)),
-            barButton("arrow.up.left.and.arrow.down.right", "Einpassen (f)", #selector(pdfZoomFit)),
+            barButton("arrow.up.left.and.arrow.down.right", "Fit (f)", #selector(pdfZoomFit)),
             barButton("doc.plaintext", "Single ↔ Continuous (s)", #selector(pdfToggleMode)),
-            barButton("sun.max", "Recolor hell ↔ dunkel", #selector(pdfToggleRecolor)),
+            barButton("sun.max", "Recolor light ↔ dark", #selector(pdfToggleRecolor)),
             noteButton,
         ]
         let stack = NSStackView(views: controls)

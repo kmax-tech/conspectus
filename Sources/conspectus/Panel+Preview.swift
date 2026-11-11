@@ -300,7 +300,7 @@ extension Panel {
         // pinned one. Same-path re-renders (attach, palette change) still pass,
         // and the mtime watch keeps refreshing the pinned file on save/rebuild.
         if previewPinned, let p = lastPath, path != p { return }
-        // Location off-switch (CONSPECTUS_PREVIEW_SKIP_DIRS / ⌘⇧P): under
+        // Location off-switch (CONSPECTUS_PREVIEW_SKIP_DIRS / ⇧⌘P): under
         // these dirs no filesystem call may run here (FIFO reader thread —
         // even the fileExists below can block for minutes on a stalled
         // network mount and would freeze every further preview update) or on
@@ -318,7 +318,7 @@ extension Panel {
                     \((path as NSString).lastPathComponent)
 
                     File preview is off here (network location) —
-                    folders still show. Press ⌘⇧P to show file contents
+                    folders still show. Press ⇧⌘P to show file contents
                     in this folder (CONSPECTUS_PREVIEW_SKIP_DIRS).
                     """)
             }
@@ -685,7 +685,7 @@ extension Panel {
     /// covered → the folder is added (previews off below it). Session-only;
     /// CONSPECTUS_PREVIEW_SKIP_DIRS is the persistent seed. Re-enabling on a
     /// truly hung mount will block exactly like before the skip — that is the
-    /// user's explicit call. Triggered by ⌘⇧P. Side effects: mutates
+    /// user's explicit call. Triggered by ⇧⌘P. Side effects: mutates
     /// `skipDirsStore` (under the lock), re-renders the current preview.
     @objc func togglePreviewSkipHere() {
         guard let hovered = lastPath else {

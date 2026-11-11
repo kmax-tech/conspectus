@@ -121,7 +121,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// keyboard — see `buildCheatSheet`.
     var cheatSearch: NSSearchField?
     var lastPath: String?
-    /// Session-live copy of CONSPECTUS_PREVIEW_SKIP_DIRS — ⌘⇧P toggles the
+    /// Session-live copy of CONSPECTUS_PREVIEW_SKIP_DIRS — ⇧⌘P toggles the
     /// folder being browsed (and thereby its whole subtree) in and out at
     /// runtime; the env var stays the persistent seed. Guarded by
     /// `skipDirsLock`: the FIFO reader thread consults the list on every hover
@@ -257,7 +257,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// area in the outer split) — window resizes and divider drags must not
     /// collapse a pane.
     let minPane: CGFloat = 300
-    /// How far ⌘⌃←/→ move a divider per keystroke (points).
+    /// How far ⌃⌘←/→ move a divider per keystroke (points).
     let paneResizeStep: CGFloat = 60
     /// Theme reload of the yazi panes: how often the app re-asks a busy pane,
     /// and how long before it stops and leaves ⌘R to the user. The automatic
@@ -369,7 +369,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
 
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(term)     // keystrokes go to the TUI
-        buildMenu()                         // ⌘D split, ⌘E preview, ⌘J terminal, ⌘/ bar, ⌥-arrows focus
+        buildMenu()                         // app-level keys; handled before the terminal sees them
         NSApp.applicationIconImage = conspectusIcon()   // Dock / Cmd-Tab icon
         NSApp.activate(ignoringOtherApps: true)
 

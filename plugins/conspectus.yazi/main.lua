@@ -564,7 +564,7 @@ function M:setup()
 			end
 		end)
 		-- panesync-tab: switch this pane's tabs from the app's Go menu
-		-- (⌘⇧[ / ⌘⇧] cycle, ⌘1…⌘9 jump — the tab chord kitty and WezTerm
+		-- (⇧⌘[ / ⇧⌘] cycle, ⌘1…⌘9 jump — the tab chord kitty and WezTerm
 		-- use). Body is "<move> <peer>" like panesync-history; move is
 		-- "prev", "next", or a 1-based tab number. Commands, not keystrokes:
 		-- `[` typed into an open filter prompt would land in the query.

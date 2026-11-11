@@ -21,9 +21,10 @@ public struct Tip: Equatable {
     }
 }
 
-/// The curated pool. Everything here is either a yazi default binding or a
-/// conspectus key — both also listed in the full cheat sheet, so a tip is
-/// always something the user can look up again.
+/// The curated pool. Everything here is a yazi default binding, a conspectus
+/// key, or a conspectus action on a key the user's keymap.toml has to bind
+/// (`=`, `M` in a yazi pane — their tips say so). All are listed in the full
+/// cheat sheet, so a tip is always something the user can look up again.
 public let conspectusTips: [Tip] = [
     Tip(keys: ", s", short: "folder sizes",
         long: "Sort by size — the only mode in which yazi computes real directory sizes; "
@@ -65,13 +66,13 @@ public let conspectusTips: [Tip] = [
             + "run or files are selected (the bar says which)."),
     Tip(keys: "=", short: "sync the panes",
         long: "`=` cd's the other pane to this one's directory — the quickest start for "
-            + "a copy between two trees."),
+            + "a copy between two trees. Needs the `=` entry in your keymap.toml (handbook)."),
     Tip(keys: "⌥← →", short: "cycle panes",
         long: "Cycle keyboard focus across the panes; moving right into the preview turns "
             + "the arrow keys into page/scroll for it."),
     Tip(keys: "M", short: "markdown source",
         long: "Toggle a markdown file between the typeset rendering and its source — in "
-            + "a yazi pane or in the focused preview."),
+            + "the focused preview, and from a yazi pane once `M` is bound in your keymap.toml."),
 ]
 
 /// The tip for a given day. Deterministic: the same calendar day always yields

@@ -410,15 +410,9 @@ extension Panel {
     // Minimal main menu so the app is keyboard-centric: menu key equivalents are
     // handled before the terminal view sees the keys (SwiftTerm has no
     // performKeyEquivalent), so nothing is intercepted inside yazi itself.
-    //   ⌘D  toggle split pane (kitty muscle memory)
-    //   ⌘E  toggle preview pane
-    //   ⌘P  pin/unpin the preview to the current file
-    //   ⌥⌘P print the previewed file (macOS print dialog)
-    //   ⌘I  toggle the middle nvim editor pane (IDE mode)
-    //   ⌘J  toggle bottom terminal (VS Code muscle memory)
-    //   ⌘/  toggle shortcut bar
-    //   ⌥←/→/↑/↓  pane focus (kitty/WezTerm/smart-splits habit; ⌘⌥ = alias)
-    //   ⌘⌃←/→  narrow / widen the focused pane (WezTerm-style resize)
+    // The keys are the `keyEquivalent`s set below; the list the user reads is
+    // the cheat sheet (`cheatSheetGroups`, group "conspectus") — a second list
+    // here went stale at 9 of 37.
     func buildMenu() {
         let main = NSMenu()
 
@@ -431,7 +425,7 @@ extension Panel {
 
         // File menu: the context menu's file operations (Finder keeps them
         // here too), then printing, where macOS keeps it. ⌥⌘P (not the
-        // standard ⌘P): ⌘P pins the preview and ⌘⇧P is the per-folder
+        // standard ⌘P): ⌘P pins the preview and ⇧⌘P is the per-folder
         // preview switch — both older, both in muscle memory.
         let fileItem = NSMenuItem(); main.addItem(fileItem)
         let fileMenu = NSMenu(title: "File")
@@ -477,7 +471,7 @@ extension Panel {
         pinToggle.target = self
         viewMenu.addItem(pinToggle)
         pinMenuItem = pinToggle
-        // ⌘⇧P: session toggle for the per-folder preview off-switch — previews
+        // ⇧⌘P: session toggle for the per-folder preview off-switch — previews
         // off for the folder being browsed and its subtree (slow network
         // mount), or back on where CONSPECTUS_PREVIEW_SKIP_DIRS turned them off.
         let skipToggle = NSMenuItem(title: "Toggle Preview in This Folder",
@@ -529,7 +523,7 @@ extension Panel {
         viewMenu.addItem(cheat)
         // Pane focus follows the kitty/WezTerm/smart-splits convention from
         // the dotfiles (keybindings.md): plain ⌥-arrows move focus between
-        // panes; ⌘⌥ stays as a silent alias for the old chord. Trade-off,
+        // panes; ⌥⌘ stays as a silent alias for the old chord. Trade-off,
         // same as in kitty: ⌥←/→ no longer reach the shell as word jumps —
         // M-b/M-f and C-a/C-e still do.
         addFocusItem(viewMenu, "Focus Left Pane", NSLeftArrowFunctionKey, #selector(focusLeftPane))
@@ -540,8 +534,8 @@ extension Panel {
         // keys needed. Same actions as ⌥←/→; both stay live.
         addFocusKeyItem(viewMenu, "Focus Left Pane (⌥[)", "[", #selector(focusLeftPane))
         addFocusKeyItem(viewMenu, "Focus Right Pane (⌥])", "]", #selector(focusRightPane))
-        // WezTerm-style keyboard resize: ⌘⌃→ widens the focused pane, ⌘⌃←
-        // narrows it (neighbours absorb; the delegate clamps to minPane). ⌘⌃
+        // WezTerm-style keyboard resize: ⌃⌘→ widens the focused pane, ⌃⌘←
+        // narrows it (neighbours absorb; the delegate clamps to minPane). ⌃⌘
         // (not ⌥, which is focus) keeps the two gestures distinct.
         addResizeItem(viewMenu, "Grow Focused Pane", NSRightArrowFunctionKey, #selector(growFocusedPane))
         addResizeItem(viewMenu, "Shrink Focused Pane", NSLeftArrowFunctionKey, #selector(shrinkFocusedPane))
@@ -615,7 +609,7 @@ extension Panel {
         NSApp.mainMenu = main
     }
 
-    /// Add a focus menu item bound to ⌥+arrow, plus a ⌘⌥ alternate (shown
+    /// Add a focus menu item bound to ⌥+arrow, plus a ⌥⌘ alternate (shown
     /// only while ⌘ is held) so the old chord keeps working.
     func addFocusItem(_ menu: NSMenu, _ title: String, _ arrow: Int, _ action: Selector) {
         let key = String(UnicodeScalar(arrow)!)
@@ -635,7 +629,7 @@ extension Panel {
         menu.addItem(item)
     }
 
-    /// Add the yazi-tab items: ⌘⇧[ / ⌘⇧] cycle, ⌘1…⌘9 jump. Same keys as
+    /// Add the yazi-tab items: ⇧⌘[ / ⇧⌘] cycle, ⌘1…⌘9 jump. Same keys as
     /// kitty and WezTerm use for their tabs (dotfiles `keybindings.md`), so
     /// the chord means "sibling tab" in every window on the screen. The nine
     /// numbered rows live in a submenu — their shortcuts work from anywhere,
@@ -664,7 +658,7 @@ extension Panel {
         menu.addItem(numbered)
     }
 
-    /// Add a pane-resize menu item bound to ⌘⌃+arrow.
+    /// Add a pane-resize menu item bound to ⌃⌘+arrow.
     func addResizeItem(_ menu: NSMenu, _ title: String, _ arrow: Int, _ action: Selector) {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: String(UnicodeScalar(arrow)!))
         item.keyEquivalentModifierMask = [.command, .control]; item.target = self
