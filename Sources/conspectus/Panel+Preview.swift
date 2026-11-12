@@ -403,6 +403,22 @@ extension Panel {
         }
     }
 
+    /// Makes every form field of `document` read-only. PDFKit lets a click
+    /// type into text fields and toggle buttons by default, but the preview
+    /// has no way to save: the input lived only in memory, was gone with the
+    /// next hover and never reached the printer (which reads the file anew).
+    /// A form that looks editable and is not is a trap, so it is locked.
+    /// Links are annotations too and stay live. Side effects: sets
+    /// `isReadOnly` on the document's widget annotations (in memory only).
+    func lockFormFields(in document: PDFDocument) {
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            for annotation in page.annotations where annotation.type == "Widget" {
+                annotation.isReadOnly = true
+            }
+        }
+    }
+
     /// Jump the PDF preview to the page a `@PDFPAGE:` hover asked for, if one
     /// is pending for exactly this file — a content-search hit lands on its
     /// page instead of page 1 — and mark the searched term there. Outside the
@@ -563,7 +579,9 @@ extension Panel {
             let mtime = fileMtime(path)
             if pdfView.document?.documentURL != url || pdfLoadedMtime != mtime {
                 logEvent("requestPDFPreview \(path)")
-                pdfView.document = PDFDocument(url: url)
+                let document = PDFDocument(url: url)
+                if let document = document { lockFormFields(in: document) }
+                pdfView.document = document
                 pdfLoadedMtime = mtime
                 // New document: start at page 1 (PDFKit otherwise keeps the
                 // previous scroll offset in continuous mode / on reload).
