@@ -21,6 +21,7 @@ The entries remain in their existing order so references from code and older not
 
 ### Preview rendering and Quick Look
 
+- [2026-11-12 — Markdown tables: a hyphenated cell collapses the rest of its row](#2026-11-12--markdown-tables-a-hyphenated-cell-collapses-the-rest-of-its-row)
 - [2026-11-06 — The UTF-8 BOM test passed locally and failed in CI: Foundation differs between macOS versions](#2026-11-06--the-utf-8-bom-test-passed-locally-and-failed-in-ci-foundation-differs-between-macos-versions)
 - [2026-11-11 — Startup: measured from outside, yazi looked 2–3× slower than it is](#2026-11-11--startup-measured-from-outside-yazi-looked-23-slower-than-it-is)
 - [2026-10-14 — Latin-1 files: decode ourselves, feed bat via stdin](#2026-10-14--latin-1-files-decode-ourselves-feed-bat-via-stdin)
@@ -464,3 +465,11 @@ end
 **Solution:** yazi keeps the column, the app only moves its edge. The plugin wraps `Tab.layout` (where a tab splits its area into parent, current and preview): with a width set it uses `Length(width)` for the parent and `Fill` for the rest, otherwise yazi's own layout; `ya.emit("app:resize", {})` makes yazi lay out and draw again. It reports the result as `@PARENT_COL:<peer>:<x>:<width>:<area>`; the app lays an invisible handle (`ParentColumnHandle`) over that edge and answers a drag with `panesync-parent-width`. Checked against yazi 26.5.6 in a pseudo-terminal: 20 of 100 cells at ratio 1 : 4, then exactly the 30 and 12 cells asked for, a message for the other peer ignored, a new report after a resize to 80 columns.
 
 **Gotchas:** `Tab.layout` runs on every render, not only on a resize, so the report is sent only when its text changes. `Fill(0)` for a hidden preview column still takes space when it is the only `Fill`; the hidden column is `Length(0)`. The plugin's width is Lua state and dies with a yazi restart (re-theme), so the app sends the dragged width again when a pane reports a different one. The cell width has to be SwiftTerm's own (`terminalCellWidth`: the advance of "W" rounded up to the pixel grid); frame width divided by columns is off by the unused pixels at the right edge.
+
+## 2026-11-12 — Markdown tables: a hyphenated cell collapses the rest of its row
+
+**Problem:** In the rendered markdown view some table rows lost their columns: the first cell was fine, every further cell of the row sat in the second column, drawn over each other, and the columns right of it stayed empty. Other rows of the same table were intact.
+
+**Solution:** The broken rows were the ones with a hyphenated line in a cell ("Fir-ma"). `NSTextTable` in TextKit 1 lays out the cells after a hyphenated one at the wrong place. Reproduced outside the app with a five-column `NSTextTable` at 540 pt: with `usesDefaultHyphenation = true` the rows with a hyphen collapse, with `false` the same text lays out correctly; `lineBreakStrategy = .pushOut` makes no difference. Table cells are therefore set without hyphenation (`table(_:)` in `MarkdownRender.swift`).
+
+**Gotcha:** Without hyphenation a word wider than its column breaks between two letters, without a hyphen ("beschäftige" / "n"). The damage depends on the pane width — a wide pane hyphenates nothing and showed nothing — so a table that looks right at one width proves nothing about another.

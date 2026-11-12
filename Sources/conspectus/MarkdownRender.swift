@@ -257,7 +257,11 @@ final class MarkdownRenderer {
                 block.setWidth(base * 0.375, type: .absoluteValueType, for: .padding)
                 // Honour the column alignment the author wrote (`|---:|` etc.);
                 // `.natural` where the table left it open.
-                let ps = proseStyle(); ps.textBlocks = [block]
+                // Never hyphenated: a hyphenated line in one cell makes AppKit
+                // pile the row's remaining cells into the next column, one on
+                // top of the other (NOTES 2026-11-12). A word too long for
+                // its column breaks between two letters instead.
+                let ps = proseStyle(hyphenate: false); ps.textBlocks = [block]
                 ps.alignment = alignment(c < t.columnAlignments.count ? t.columnAlignments[c] : nil)
                 let cellContent = c < cells.count ? inlineChildren(cells[c], overrideFont: tabularSerif(base)) : NSAttributedString(string: "")
                 let cellStr = NSMutableAttributedString(attributedString: cellContent)
