@@ -81,6 +81,9 @@ extension Panel {
                     } else if s.hasPrefix(listTopPrefix) {
                         let body = String(s.dropFirst(listTopPrefix.count))
                         DispatchQueue.main.async { self?.listTopChanged(body) }
+                    } else if s.hasPrefix(parentColumnPrefix) {
+                        let body = String(s.dropFirst(parentColumnPrefix.count))
+                        DispatchQueue.main.async { self?.parentColumnChanged(body) }
                     } else if s.hasPrefix(yankPrefix) {
                         let body = String(s.dropFirst(yankPrefix.count))
                         DispatchQueue.main.async { self?.yankChanged(body) }
@@ -144,6 +147,7 @@ extension Panel {
             return
         }
         yaziListTop = rows
+        placeParentColumnHandles()   // the handle starts at the first list row
     }
 
     /// Put a listing (folder, selection, mounts) into the preview's text

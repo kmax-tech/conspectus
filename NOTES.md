@@ -48,6 +48,7 @@ The entries remain in their existing order so references from code and older not
 
 ### Navigation, terminal, themes and core structure
 
+- [2026-11-12 — Dragging the edge of a column that yazi draws](#2026-11-12--dragging-the-edge-of-a-column-that-yazi-draws)
 - [2026-10-20 — A blocking yazi shell must not trigger a pane resize](#2026-10-20--a-blocking-yazi-shell-must-not-trigger-a-pane-resize)
 - [2026-10-18 — CVS status without the server: compare strings, read markers](#2026-10-18--cvs-status-without-the-server-compare-strings-read-markers)
 - [2026-10-11 — Right-click menu in a terminal pane: ask yazi which row that was](#2026-10-11--right-click-menu-in-a-terminal-pane-ask-yazi-which-row-that-was)
@@ -455,3 +456,11 @@ end
 **Solution:** The app marks its own milestones (`CONSPECTUS_STARTUP_TIMES=1`, `startupMark` in `main.swift`), counted from the kernel's process start time. Warm start, release build: `applicationDidFinishLaunching` at about +90 ms, window at +215 ms, yazi's first FIFO message at +430 ms. One change stayed: `ya` and `bat` are looked up in one login shell instead of two. A second was tried and taken out again the same day: launching yazi right after `buildWindow` (default mode only) instead of after menu, icon and activation. Six alternating launches of both builds: 432 ms without it, 400 ms with it — about 30 ms, with two of six pairs showing no gain; not worth a per-mode launch order.
 
 **Notes:** Why the early launch needed a per-mode rule: before `buildWindow` the terminal does not have its final size, and split, triple and ide mode re-divide the panes after the build — a resize that reaches yazi during its terminal probe may kill it (inferred from the entry of 2026-10-20 on the blocking shell, not reproduced at startup). yazi also took longer to come up when launched early (about 180 ms instead of 130 ms), because it competes with the rest of the app's start. What is left of the 430 ms is mostly outside the launch order: about 90 ms before the app delegate runs, 125 ms to build panes and window, and 130–190 ms for the login shell plus yazi's own start.
+
+## 2026-11-12 — Dragging the edge of a column that yazi draws
+
+**Problem:** The split dividers are AppKit and drag with the mouse; the edge between yazi's parent column and the file list is characters inside the terminal, fixed by `[mgr] ratio` when yazi starts. Rebuilding the column as a native pane would have copied yazi's cursor, sorting, marks and click handling into the app.
+
+**Solution:** yazi keeps the column, the app only moves its edge. The plugin wraps `Tab.layout` (where a tab splits its area into parent, current and preview): with a width set it uses `Length(width)` for the parent and `Fill` for the rest, otherwise yazi's own layout; `ya.emit("app:resize", {})` makes yazi lay out and draw again. It reports the result as `@PARENT_COL:<peer>:<x>:<width>:<area>`; the app lays an invisible handle (`ParentColumnHandle`) over that edge and answers a drag with `panesync-parent-width`. Checked against yazi 26.5.6 in a pseudo-terminal: 20 of 100 cells at ratio 1 : 4, then exactly the 30 and 12 cells asked for, a message for the other peer ignored, a new report after a resize to 80 columns.
+
+**Gotchas:** `Tab.layout` runs on every render, not only on a resize, so the report is sent only when its text changes. `Fill(0)` for a hidden preview column still takes space when it is the only `Fill`; the hidden column is `Length(0)`. The plugin's width is Lua state and dies with a yazi restart (re-theme), so the app sends the dragged width again when a pane reports a different one. The cell width has to be SwiftTerm's own (`terminalCellWidth`: the advance of "W" rounded up to the pixel grid); frame width divided by columns is off by the unused pixels at the right edge.

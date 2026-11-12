@@ -126,6 +126,13 @@ let sortPrefix = "@SORT:"
 /// never collides with a hover.
 let listTopPrefix = "@LIST_TOP:"
 
+/// FIFO message prefix for where a yazi pane's parent column (the left one)
+/// sits: `@PARENT_COL:<peer>:<x>:<width>:<area>` in terminal cells, sent by
+/// the plugin whenever the column layout changes (start, window resize, a
+/// width the app set). The app keeps its drag handle on the column's edge
+/// (`parentColumnChanged`). Prefixed, so it never collides with a hover.
+let parentColumnPrefix = "@PARENT_COL:"
+
 /// FIFO message prefix for yazi's SELECTION (Space/v marks) — the plugin's
 /// answer to the app's `panesync-selected` DDS request (⌘L), as
 /// `@SELECTED:<path>\t<path>…` (empty = nothing selected). Request/answer, not

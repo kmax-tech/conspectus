@@ -82,6 +82,8 @@ let cheatSheetGroups: [CheatSheetGroup] = [
                     ("", "  in a git repository: Open in lazygit (terminal panel, filtered on the item)"),
                     ("⌘C", "in a yazi pane: copy the FILE (Finder-style; marked files win) —"),
                     ("", "  Finder pastes it, Alfred's selection hotkey sees it; text selected → text"),
+                    ("drag column edge", "width of yazi's left column (enclosing folder), in whole cells;"),
+                    ("", "  double-click the edge: back to yazi's ratio"),
                     ("click path", "the cwd in the header is a breadcrumb — click a segment to"),
                     ("", "  cd there (the only mouse way UP; columns only descend)"),
                     ("⌘↑", "enclosing folder (Go menu) — one level up, like in Finder"),

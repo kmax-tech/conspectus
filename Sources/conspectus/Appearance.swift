@@ -163,6 +163,16 @@ func terminalCellHeight() -> CGFloat {
     return ceil((CTFontGetAscent(f) + CTFontGetDescent(f) + CTFontGetLeading(f)) * terminalLineSpacing)
 }
 
+/// The terminal's cell width — SwiftTerm's own formula
+/// (`computeFontDimensions`: the advance of "W", rounded up to the pixel grid
+/// of the screen's backing `scale`), so a position counted in cells lands on
+/// the cell the terminal draws there.
+func terminalCellWidth(scale: CGFloat) -> CGFloat {
+    let f = terminalFont()
+    let advance = f.advancement(forGlyph: f.glyph(withName: "W")).width
+    return max(1, ceil(advance * scale) / scale)
+}
+
 /// Where SwiftTerm puts the baseline inside a cell, measured from the
 /// cell's bottom (`drawTerminalContents`: `yOffset = ceil(descent + leading)`);
 /// the spare height of a tall cell sits above the glyphs.

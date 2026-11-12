@@ -21,7 +21,9 @@
 --      the FIFO as `@RESTART_REFUSED:…` while the pane is busy),
 --      `panesync-selected` (⌘L asks for the selection, answered over the
 --      FIFO), `panesync-act` (the right-click menu's file operations, run on
---      the hovered item), plus `conspectus-open` from the shell. Guarded by $CONSPECTUS_PEER, which only conspectus sets, so a
+--      the hovered item), `panesync-parent-width` (the mouse dragged the
+--      parent column's edge; the column's place goes back over the FIFO as
+--      `@PARENT_COL:…`), plus `conspectus-open` from the shell. Guarded by $CONSPECTUS_PEER, which only conspectus sets, so a
 --      plain terminal yazi never follows.
 --   3. Tab session: snapshot this pane's tabs on every cd and restore them
 --      when the app asks, so tabs survive ⌘R and app restarts.
@@ -105,6 +107,61 @@ local function install_tabs_on_top()
 			:split(self._area)
 		self._chunks = { c[2], c[1], c[3], c[4] }
 	end
+end
+
+-- Parent column (the left one) with a width the app sets — the mouse drags
+-- its edge there (the app's handle over the column border). yazi itself only
+-- knows the fixed `[mgr] ratio` from the config; Tab:layout is where a tab
+-- splits its area into parent / current / preview, so this wraps it:
+--   - with a width set (`panesync-parent-width`, in cells) the parent column
+--     gets exactly that many cells and the other two share the rest in the
+--     configured ratio; without one yazi's own layout runs;
+--   - every change of the result goes to the app as
+--     `@PARENT_COL:<peer>:<x>:<width>:<area>` (cells), so the app knows where
+--     the edge is — also at the default ratio and after a window resize.
+-- Tab:layout runs on every render; the report is sent only when it changes.
+local function install_parent_width(fifo, peer)
+	if type(Tab) ~= "table" or type(Tab.layout) ~= "function" then
+		ya.notify({ title = "conspectus", timeout = 5, level = "warn",
+			content = "parent column not resizable — yazi's Tab:layout is missing" })
+		return
+	end
+	local width = nil      -- cells; nil = yazi's ratio
+	local reported = nil   -- last `@PARENT_COL:` body sent
+	local stock_layout = Tab.layout
+	Tab.layout = function(self)
+		if width then
+			local ratio = rt.mgr.ratio
+			self._chunks = ui.Layout()
+				:direction(ui.Layout.HORIZONTAL)
+				:constraints({
+					ui.Constraint.Length(width),
+					ui.Constraint.Fill(math.max(ratio.current, 1)),
+					-- Fill(0) would still take a share when it is the only
+					-- Fill left; a hidden preview column is exactly 0 wide.
+					ratio.preview > 0 and ui.Constraint.Fill(ratio.preview) or ui.Constraint.Length(0),
+				})
+				:split(self._area)
+		else
+			stock_layout(self)
+		end
+		local parent = self._chunks[1]
+		local body = string.format("%s:%d:%d:%d", peer, parent.x - self._area.x, parent.w, self._area.w)
+		if body ~= reported then
+			reported = body
+			fifo_write(fifo, "@PARENT_COL:" .. body)
+		end
+	end
+	-- Body "<peer> <cells>"; 0 cells = back to yazi's ratio (double-click on
+	-- the handle). `app:resize` makes yazi lay out and draw again.
+	ps.sub_remote("panesync-parent-width", function(body)
+		if type(body) ~= "string" then return end
+		local target, cells = body:match("^([LR]) (%d+)$")
+		if target ~= peer then return end
+		cells = tonumber(cells)
+		width = cells > 0 and cells or nil
+		ya.emit("app:resize", {})
+	end)
 end
 
 -- Whether the item UNDER THE CURSOR is a directory — read from yazi's real
@@ -536,6 +593,7 @@ function M:setup()
 				if ok and fifo and #fifo > 0 then fifo_write(fifo, "@ACTIVATE") end
 			end)
 		end
+		if ok and fifo and #fifo > 0 then install_parent_width(fifo, peer) end
 		-- panesync-cd: enter a directory (folder-row click, `=` key).
 		ps.sub_remote("panesync-cd", function(body)
 			if type(body) == "string" and #body > 0 then

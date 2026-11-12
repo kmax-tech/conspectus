@@ -663,6 +663,7 @@ extension Panel {
         textScale = scale
         logEvent("text scale -> \(scale.percent) %")
         for t in [term, term2, editorTerm, bottomTerm] { t?.font = terminalFont() }
+        placeParentColumnHandles()   // same cells, new cell width
         if pdfPane.isHidden { refreshCurrentPreview() }
     }
 

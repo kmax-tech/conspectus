@@ -15,6 +15,7 @@ import ConspectusShield
 //   Panel+Print.swift        ⌥⌘P — print what the preview renders
 //   Panel+Terminal.swift     bottom terminal panel, lazycvs, yazi re-theme, process lifecycle
 //   Panel+VCSBar.swift       the VCS line above a previewed file (CVS revision / git commit, current?)
+//   Panel+ParentColumn.swift the mouse drags the edge of yazi's parent column
 //   Panel+History.swift      Go menu: back/forward, enclosing folder, reveal, tabs
 //   Panel+ContextMenu.swift  right-click file menu, ⌘C copies the file, Services
 //   Panel+CheatSheet.swift   shortcut bar content and the ⌘K panel
@@ -245,6 +246,15 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// goes on that row of the preview pane (`alignListingRows`). Set on the
     /// main thread by `listTopChanged`. Main thread only.
     var yaziListTop = 1
+    /// Where each yazi pane's parent column sits, by peer letter ("L" / "R"),
+    /// as last announced over the FIFO (`@PARENT_COL:`); the drag handles lie
+    /// on these edges. Main thread only.
+    var parentColumns: [String: ParentColumnReport] = [:]
+    /// Parent-column width (cells) the mouse dragged this session, by peer
+    /// letter; absent = yazi's own ratio. Sent again to a yazi that restarted.
+    var parentColumnWanted: [String: Int] = [:]
+    /// The invisible drag handle over each pane's parent-column edge.
+    var parentColumnHandles: [String: ParentColumnHandle] = [:]
     /// The folder-listing row a single click just revealed, kept for the
     /// double-click that may follow: the first click already re-renders the
     /// pane (yazi hovers the row — the listing changes, or a file preview
