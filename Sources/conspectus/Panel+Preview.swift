@@ -616,7 +616,7 @@ extension Panel {
         hideAllCovers()
         textPane.isHidden = false   // cover the always-alive QL view
         lastTextPath = path
-        let font = terminalFont(size: 13)
+        let font = previewTextFont()
         let pal = activePalette()          // snapshot on main
         let fg = nsColor(pal.fg)
         let bat = batPath
@@ -654,7 +654,7 @@ extension Panel {
                 guard self.isCurrentListing(gen), !self.textPane.isHidden else { return }
                 // Cap the measure for rendered prose only — source keeps the
                 // file's own line breaks and must not be squeezed.
-                self.textView.maxMeasure = renderMd ? mdMeasurePoints : 0
+                self.textView.maxMeasure = renderMd ? mdMeasurePoints() : 0
                 self.textView.textStorage?.setAttributedString(attr)
                 self.textView.scroll(NSPoint.zero)
             }
@@ -805,7 +805,7 @@ extension Panel {
         let pal = activePalette()
         let para = NSMutableParagraphStyle(); para.alignment = .center
         let attr = NSAttributedString(string: "\n\n" + message, attributes: [
-            .font: terminalFont(size: 13),
+            .font: previewTextFont(),
             .foregroundColor: nsColor(pal.fg).withAlphaComponent(0.7),
             .paragraphStyle: para,
         ])

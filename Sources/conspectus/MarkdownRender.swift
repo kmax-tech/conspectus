@@ -21,8 +21,9 @@ import ConspectusCore
 //     SmartPunctuation), code spans and links stay verbatim.
 
 final class MarkdownRenderer {
-    // Base body size; headings and all spacing scale off it.
-    private let base: CGFloat = mdFontSize
+    // Base body size at the session's text size (⌘+ / ⌘−); headings and all
+    // spacing scale off it.
+    private let base: CGFloat = mdFontSize * CGFloat(textScale.factor)
     private let fg, muted, code, codeBg, link, rule: NSColor
     private let mono: NSFont
     /// Line height as a multiple of the font size (the CSS `line-height` of a

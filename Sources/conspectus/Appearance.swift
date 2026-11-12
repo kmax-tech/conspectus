@@ -111,12 +111,26 @@ func applyTheme(_ t: LocalProcessTerminalView) {
     t.caretColor            = nsColor(p.cursor)
 }
 
+private let textScaleLock = NSLock()
+private var textScaleValue = TextScale.standard
+/// The session's text size (⌘+ / ⌘− / ⌘0, `Panel.setTextScale`): scales the
+/// terminal font, the listings, and source and rendered markdown in the
+/// preview by one factor. Not the chrome (bars, cheat sheet), not print, not
+/// PDFs (they have their own zoom). Written on the main thread only; the
+/// renderers read it off the main thread, hence the lock.
+var textScale: TextScale {
+    get { textScaleLock.lock(); defer { textScaleLock.unlock() }; return textScaleValue }
+    set { textScaleLock.lock(); defer { textScaleLock.unlock() }; textScaleValue = newValue }
+}
+
 // A Nerd Font so yazi's icon glyphs render. Override with CONSPECTUS_FONT /
 // CONSPECTUS_FONT_SIZE; falls back through installed Nerd Fonts, then plain mono.
-// `size` overrides the configured size (used by the smaller shortcut bar).
+// Without `size` it is the terminal's font: the configured size × `textScale`.
+// `size` is taken as given (the chrome's fixed sizes, the preview's own
+// scaled one).
 func terminalFont(size overrideSize: Double? = nil) -> NSFont {
     let env = ProcessInfo.processInfo.environment
-    let size = overrideSize ?? (Double(env["CONSPECTUS_FONT_SIZE"] ?? "") ?? 14)
+    let size = overrideSize ?? (Double(env["CONSPECTUS_FONT_SIZE"] ?? "") ?? 14) * textScale.factor
     var names = ["JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font",
                  "Hack Nerd Font Mono", "MesloLGS NF"]
     if let override = env["CONSPECTUS_FONT"], !override.isEmpty { names.insert(override, at: 0) }
@@ -125,6 +139,14 @@ func terminalFont(size overrideSize: Double? = nil) -> NSFont {
     }
     return NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
 }
+
+/// Size of monospaced text in the preview (source via `bat`, plain fallback,
+/// notes like "too large to preview") before `textScale` — one point below
+/// the terminal's default, as before the scale existed.
+let previewTextSize: Double = 13
+
+/// The preview's monospaced font at the session's text size.
+func previewTextFont() -> NSFont { terminalFont(size: previewTextSize * textScale.factor) }
 
 /// Line height of the terminal panes as a multiple of the font's *natural*
 /// line height (SwiftTerm's `lineSpacing`: ascent + descent + leading). Same

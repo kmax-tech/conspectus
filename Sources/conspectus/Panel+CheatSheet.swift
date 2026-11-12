@@ -70,6 +70,8 @@ let cheatSheetGroups: [CheatSheetGroup] = [
                     ("", "yazi tabs survive ⌘R and app restarts (bare start restores; [path] = clean)"),
                     ("⌘W", "close terminal panel"),
                     ("⌘/", "toggle shortcut bar"),
+                    ("⌘+ / ⌘- / ⌘0", "text bigger / smaller / configured size — terminals, listings and"),
+                    ("", "  text/markdown preview together, for this session (PDF: + / - in the preview)"),
                     ("⌘K", "this cheat sheet — type to filter it, Esc hands the keys back to yazi"),
                     ("⌥← → / ⌥[ ]", "cycle pane focus (→ into preview: arrows page/scroll)"),
                     ("⌃⌘← / ⌃⌘→", "resize: narrow / widen the focused pane (WezTerm-style)"),

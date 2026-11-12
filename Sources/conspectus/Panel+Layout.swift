@@ -521,6 +521,7 @@ extension Panel {
         let cheat = NSMenuItem(title: "Keyboard Cheat Sheet", action: #selector(toggleCheatSheet), keyEquivalent: "k")
         cheat.target = self
         viewMenu.addItem(cheat)
+        addTextSizeItems(viewMenu)
         // Pane focus follows the kitty/WezTerm/smart-splits convention from
         // the dotfiles (keybindings.md): plain ⌥-arrows move focus between
         // panes; ⌥⌘ stays as a silent alias for the old chord. Trade-off,
@@ -620,6 +621,49 @@ extension Panel {
         alias.keyEquivalentModifierMask = [.command, .option]; alias.target = self
         alias.isAlternate = true
         menu.addItem(alias)
+    }
+
+    /// Add the text-size items: ⌘+ larger, ⌘− smaller, ⌘0 back to the
+    /// configured size — the browser/terminal chords. ⌘= is a hidden twin of
+    /// ⌘+: on a US layout `+` sits on ⇧=, and nobody holds Shift to zoom.
+    func addTextSizeItems(_ menu: NSMenu) {
+        menu.addItem(NSMenuItem.separator())
+        let larger = NSMenuItem(title: "Bigger Text", action: #selector(textLarger), keyEquivalent: "+")
+        larger.target = self
+        menu.addItem(larger)
+        let largerUS = NSMenuItem(title: "Bigger Text", action: #selector(textLarger), keyEquivalent: "=")
+        largerUS.target = self
+        largerUS.isHidden = true
+        largerUS.allowsKeyEquivalentWhenHidden = true
+        menu.addItem(largerUS)
+        let smaller = NSMenuItem(title: "Smaller Text", action: #selector(textSmaller), keyEquivalent: "-")
+        smaller.target = self
+        menu.addItem(smaller)
+        let standard = NSMenuItem(title: "Actual Text Size", action: #selector(textStandardSize), keyEquivalent: "0")
+        standard.target = self
+        menu.addItem(standard)
+        menu.addItem(NSMenuItem.separator())
+    }
+
+    @objc func textLarger()       { setTextScale(textScale.larger) }
+    @objc func textSmaller()      { setTextScale(textScale.smaller) }
+    @objc func textStandardSize() { setTextScale(.standard) }
+
+    /// Set the session's text size and bring every pane to it: the terminals
+    /// get the new font (SwiftTerm recomputes columns and rows and tells the
+    /// program inside, so yazi and nvim redraw), the preview re-renders the
+    /// hovered file or folder. A PDF on screen is left alone — it has its own
+    /// zoom (`+` / `-` in the focused preview), and reloading it would only
+    /// flicker. A selection or mount list on screen gives way to the hovered
+    /// item, as after any hover. Not kept across launches: the start size is
+    /// `CONSPECTUS_FONT_SIZE` / `CONSPECTUS_MD_FONT_SIZE`. Main thread only.
+    /// Side effects: `textScale`, terminal fonts and grid sizes, preview.
+    func setTextScale(_ scale: TextScale) {
+        guard scale != textScale else { return }   // at a limit, or ⌘0 at 100 %
+        textScale = scale
+        logEvent("text scale -> \(scale.percent) %")
+        for t in [term, term2, editorTerm, bottomTerm] { t?.font = terminalFont() }
+        if pdfPane.isHidden { refreshCurrentPreview() }
     }
 
     /// Add a focus menu item bound to ⌥+<char> (for the ⌥[ / ⌥] alternates).

@@ -283,8 +283,8 @@ let terminalSplitFraction: CGFloat = {
 /// (reserve the preview's width first, split the rest among the terminals).
 let previewSplitFraction: CGFloat = 1 - terminalSplitFraction
 
-/// Body size of the rendered markdown view (CONSPECTUS_MD_FONT_SIZE, default
-/// 16). Headings and every vertical rhythm in MarkdownRender.swift scale off
+/// Configured body size of the rendered markdown view (CONSPECTUS_MD_FONT_SIZE,
+/// default 16); the renderer multiplies it by the session's `textScale`. Headings and every vertical rhythm in MarkdownRender.swift scale off
 /// it, so the layout holds at any size. Invalid values fail loud.
 let mdFontSize: CGFloat = {
     let raw = ProcessInfo.processInfo.environment["CONSPECTUS_MD_FONT_SIZE"] ?? "16"
@@ -312,8 +312,10 @@ let mdMeasureChars: CGFloat = {
 }()
 
 /// The measure cap in points. A serif face averages ≈ 0.5 em per character, so
-/// characters × half the body size is the width that holds them.
-let mdMeasurePoints: CGFloat = mdMeasureChars * mdFontSize * 0.5
+/// characters × half the body size is the width that holds them — the body
+/// size at the session's `textScale`, so the column keeps its characters per
+/// line when the text grows.
+func mdMeasurePoints() -> CGFloat { mdMeasureChars * mdFontSize * CGFloat(textScale.factor) * 0.5 }
 
 /// Event diagnosis, off by default: CONSPECTUS_EVENT_LOG=<path> appends one
 /// timestamped line per instrumented event (scrolls reaching the Quick Look
