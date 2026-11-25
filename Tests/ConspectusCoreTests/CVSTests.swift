@@ -221,6 +221,42 @@ final class CVSTests: XCTestCase {
         XCTAssertNil(readCVSRemoteCache(for: "/some/dir", cacheDir: cache))
     }
 
+    func testRemoteCheckIsSupersededByALaterEntriesWrite() {
+        XCTAssertFalse(cvsRemoteCheckIsSuperseded(checked: march4, entriesModified: nil))
+        XCTAssertFalse(cvsRemoteCheckIsSuperseded(checked: march4, entriesModified: march4 - 1))
+        XCTAssertFalse(cvsRemoteCheckIsSuperseded(checked: march4, entriesModified: march4))
+        XCTAssertTrue(cvsRemoteCheckIsSuperseded(checked: march4, entriesModified: march4 + 1))
+        // The cache keeps whole seconds: a rewrite later in the check's own
+        // second counts as later.
+        XCTAssertTrue(cvsRemoteCheckIsSuperseded(checked: march4, entriesModified: march4 + 0.4))
+    }
+
+    func testRemoteCacheIsDroppedOnceEntriesChangeAfterTheCheck() throws {
+        let cache = tmp + "/cache", dir = tmp + "/checkout", fm = FileManager.default
+        try fm.createDirectory(atPath: dir + "/CVS", withIntermediateDirectories: true)
+        try "/a.tex/1.4/Mon Mar  4 09:05:00 2024//\n".write(toFile: dir + "/CVS/Entries", atomically: true, encoding: .utf8)
+        let r = CVSRemoteResult(checked: march4, needsUpdate: ["a.tex"])
+        try writeCVSRemoteCache(r, for: dir, cacheDir: cache)
+
+        // Entries older than the check: the answer stands.
+        try fm.setAttributes([.modificationDate: march4 - 60], ofItemAtPath: dir + "/CVS/Entries")
+        XCTAssertEqual(cvsEntriesModified(in: dir), march4 - 60)
+        XCTAssertEqual(readCVSRemoteCache(for: dir, cacheDir: cache), r)
+
+        // An update rewrote Entries after the check: no answer, ask again.
+        try fm.setAttributes([.modificationDate: march4 + 60], ofItemAtPath: dir + "/CVS/Entries")
+        XCTAssertNil(readCVSRemoteCache(for: dir, cacheDir: cache))
+
+        // Pending changes in Entries.Log count the same way.
+        try fm.setAttributes([.modificationDate: march4 - 60], ofItemAtPath: dir + "/CVS/Entries")
+        try "A /b.tex/1.1/Mon Mar  4 09:06:00 2024//\n".write(toFile: dir + "/CVS/Entries.Log", atomically: true, encoding: .utf8)
+        try fm.setAttributes([.modificationDate: march4 + 60], ofItemAtPath: dir + "/CVS/Entries.Log")
+        XCTAssertEqual(cvsEntriesModified(in: dir), march4 + 60)
+        XCTAssertNil(readCVSRemoteCache(for: dir, cacheDir: cache))
+
+        XCTAssertNil(cvsEntriesModified(in: tmp + "/no-checkout"))
+    }
+
     // MARK: The preview's line
 
     private func line(_ local: CVSFileStatus, remote: CVSRemoteResult?, enabled: Bool = true,

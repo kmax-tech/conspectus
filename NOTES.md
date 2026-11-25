@@ -51,6 +51,7 @@ The entries remain in their existing order so references from code and older not
 
 - [2026-11-12 — Dragging the edge of a column that yazi draws](#2026-11-12--dragging-the-edge-of-a-column-that-yazi-draws)
 - [2026-10-20 — A blocking yazi shell must not trigger a pane resize](#2026-10-20--a-blocking-yazi-shell-must-not-trigger-a-pane-resize)
+- [2026-11-25 — A `U` sign outlived the update that fetched the file](#2026-11-25--a-u-sign-outlived-the-update-that-fetched-the-file)
 - [2026-10-18 — CVS status without the server: compare strings, read markers](#2026-10-18--cvs-status-without-the-server-compare-strings-read-markers)
 - [2026-10-11 — Right-click menu in a terminal pane: ask yazi which row that was](#2026-10-11--right-click-menu-in-a-terminal-pane-ask-yazi-which-row-that-was)
 - [2026-10-11 — Automatic yazi re-theme: wait for idle, address panes by peer](#2026-10-11--automatic-yazi-re-theme-wait-for-idle-address-panes-by-peer)
@@ -473,3 +474,11 @@ end
 **Solution:** The broken rows were the ones with a hyphenated line in a cell ("Fir-ma"). `NSTextTable` in TextKit 1 lays out the cells after a hyphenated one at the wrong place. Reproduced outside the app with a five-column `NSTextTable` at 540 pt: with `usesDefaultHyphenation = true` the rows with a hyphen collapse, with `false` the same text lays out correctly; `lineBreakStrategy = .pushOut` makes no difference. Table cells are therefore set without hyphenation (`table(_:)` in `MarkdownRender.swift`).
 
 **Gotcha:** Without hyphenation a word wider than its column breaks between two letters, without a hyphen ("beschäftige" / "n"). The damage depends on the pane width — a wide pane hyphenates nothing and showed nothing — so a table that looks right at one width proves nothing about another.
+
+## 2026-11-25 — A `U` sign outlived the update that fetched the file
+
+**Problem:** After `cvs update` in a terminal or lazycvs the `U` ("newer on the server") stayed for up to five minutes. The server check is cached per directory by age alone (`CONSPECTUS_CVS_REMOTE`, 300 s), and every reader — the yazi fetcher, the folder listing, the line above the preview — took the cached answer. Only the built-in `VCS Update…` deleted the cache, and only for the one directory it started in, although it updates the subdirectories too; it also deleted before the "Update now?" question, so a fetch during the wait wrote the old answer back.
+
+**Solution:** `readCVSRemoteCache` returns nothing once `CVS/Entries` or `CVS/Entries.Log` is newer than the check (`cvsRemoteCheckIsSuperseded`). CVS rewrites those files on every update, commit, add and remove, so the rule covers every way of updating and every subdirectory, and all readers share it because they share the read function. Cost: one extra dry run after such an operation.
+
+**Gotcha:** The dry run itself (`cvs -n`) must not touch `CVS/Entries`, or every check would invalidate itself; checked on a real checkout (Entries from 13:04, still untouched after a check at 18:14). The cache stores the check's *start*, cut to whole seconds; the comparison therefore treats a rewrite in that same second as later — an extra check rather than a missed update. The other direction is unchanged: someone else's commit shows only after the cached answer expires.

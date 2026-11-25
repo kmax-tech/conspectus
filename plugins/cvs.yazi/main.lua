@@ -16,7 +16,8 @@
 --
 -- Second phase, same fetch: `--cvs-remote <dir>` asks the server (one
 -- `cvs -n -q update -l`, ~0.25 s over a kept-alive ssh connection, cached
--- for CONSPECTUS_CVS_REMOTE seconds) and overlays `U` on the files the
+-- for CONSPECTUS_CVS_REMOTE seconds, or until CVS rewrites the directory's
+-- CVS/Entries — an update drops the answer) and overlays `U` on the files the
 -- server has newer revisions of — the answer to "am I looking at the
 -- current version?". The local signs are already on screen while that
 -- runs. A failed check (server unreachable) is reported once per session.

@@ -420,11 +420,41 @@ public func cvsRemoteCachePath(for dir: String, cacheDir: String) -> String {
     remoteCachePath(for: dir, cacheDir: cacheDir)
 }
 
+/// When CVS last rewrote `dir`'s bookkeeping: the newer mtime of
+/// `CVS/Entries` and its pending `CVS/Entries.Log`; nil when neither exists
+/// (not a checkout). An update, commit, add or remove rewrites them; the
+/// server check's dry run (`cvs -n`) does not. Side effects: stats the two
+/// files.
+public func cvsEntriesModified(in dir: String) -> Date? {
+    let cvs = (dir as NSString).appendingPathComponent("CVS") as NSString
+    return ["Entries", "Entries.Log"].compactMap { name -> Date? in
+        // Deliberate try?: Entries.Log exists only while changes are pending,
+        // and a directory without Entries is simply not a checkout.
+        let attrs = try? FileManager.default.attributesOfItem(atPath: cvs.appendingPathComponent(name))
+        return attrs?[.modificationDate] as? Date
+    }.max()
+}
+
+/// A server check is superseded once CVS rewrote the directory's bookkeeping
+/// after the check started: what it recorded as "newer on the server" may
+/// have been fetched since. `checked` is the check's start, cut to whole
+/// seconds by the cache format, so a rewrite within that same second counts
+/// as later — one check too many, never a `U` that outlives its update.
+public func cvsRemoteCheckIsSuperseded(checked: Date, entriesModified: Date?) -> Bool {
+    guard let modified = entriesModified else { return false }
+    return modified > checked
+}
+
 /// Read a directory's cached server check; nil when there is none, it is
-/// unreadable or damaged (all the normal "no check yet"). Side effects:
-/// reads the cache file.
+/// unreadable or damaged, or the working copy changed after it (see
+/// `cvsRemoteCheckIsSuperseded`) — all the normal "no check yet", so every
+/// reader asks again instead of showing a stale `U`. Side effects: reads the
+/// cache file, stats `CVS/Entries` and `CVS/Entries.Log`.
 public func readCVSRemoteCache(for dir: String, cacheDir: String) -> CVSRemoteResult? {
-    readRemoteCacheText(for: dir, cacheDir: cacheDir).flatMap(CVSRemoteResult.parse)
+    guard let result = readRemoteCacheText(for: dir, cacheDir: cacheDir).flatMap(CVSRemoteResult.parse),
+          !cvsRemoteCheckIsSuperseded(checked: result.checked, entriesModified: cvsEntriesModified(in: dir))
+    else { return nil }
+    return result
 }
 
 /// Write a directory's server check to its cache file. Throws on an
