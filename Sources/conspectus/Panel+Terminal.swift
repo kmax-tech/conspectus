@@ -341,30 +341,68 @@ extension Panel {
 /// The panel script behind CVS Update… ($1 = the directory). Recursive from
 /// there, as cvs is by default. Step one is the dry run `cvs -n -q update -d`
 /// — one line per file that differs locally or on the server (`U`/`P` =
-/// newer on the server, `M`, `A`, `R`, `C`, `?`), streamed while it runs;
-/// step two, only after `y`, the real `cvs -q update -d -P` (flags as
-/// lazycvs uses them: new dirs come along, empty ones are pruned). cvs exits
-/// 1 already when a file would conflict, so a non-zero status alone only
-/// gets a visible note; an aborted cvs (`[update aborted]`: server
-/// unreachable, no login) stops before the question. Any key closes the
-/// panel at the end.
+/// newer on the server, `M`, `A`, `R`, `C`, `?`), streamed while it runs.
+/// Step two is a choice: `y` runs `cvs -q update -d -P` (flags as lazycvs
+/// uses them: new dirs come along, empty ones are pruned) and then asks for
+/// every conflicted file whether to overwrite it with the server version or
+/// keep the conflict markers; `r` (offered when the dry run lists `M`/`C`)
+/// resets the directory to the server state with `cvs -q update -C -d -P`
+/// after a second confirmation. Nothing is deleted: `-C` keeps the local
+/// version as `.#<file>.<revision>`, and a conflicted file — which `-C`
+/// does not overwrite (it answers `C` again, exit 1) — is moved aside as
+/// `.#<file>.replaced` and fetched anew. Files cvs does not know (`?`)
+/// stay. cvs exits 1 already when a file would conflict, so a non-zero
+/// status alone only gets a visible note; an aborted cvs (`[update
+/// aborted]`: server unreachable, no login) stops before the question. Any
+/// key closes the panel at the end. Tested on a throwaway repository
+/// (2026-12-01): update + overwrite, update + keep, reset, cancel, reset
+/// with a file already conflicted by an earlier update.
 private let cvsUpdateScript = """
     cd "$1" || { read -k1 "?(any key closes)"; exit 1 }
     close() { echo; read -k1 "?(any key closes)"; exit $1 }
+    # A file cvs already merged with conflicts is not overwritten by update -C
+    # (it answers C again, exit 1): move it aside, then let update fetch it anew.
+    refetch() { mv -- "$1" "${1:h}/.#${1:t}.replaced" && cvs -q update -- "$1" }
     print -P "%B$ cvs -n -q update -d%b   in ${PWD/#$HOME/~}"
     log=$(mktemp -t conspectus-cvs) || close 1
     cvs -n -q update -d 2>&1 | tee "$log"; s=${pipestatus[1]}
     if grep -q 'update aborted]' "$log"; then print "\ncvs failed (exit $s) — nothing updated"; rm -f "$log"; close $s; fi
     (( s != 0 )) && print "\n(cvs exit $s: conflicts or warnings above)"
-    if [[ ! -s $log ]]; then print "Up to date: no local or server changes."; rm -f "$log"; close 0; fi
-    rm -f "$log"
+    if ! grep -q '^[UPMARC?] ' "$log"; then print "Up to date: no local or server changes."; rm -f "$log"; close 0; fi
+    nlocal=$(grep -c '^[MC] ' "$log")
     echo
-    if read -q "?Update now (cvs -q update -d -P)? [y/N] "; then
-        echo; print -P "%B$ cvs -q update -d -P%b"
-        cvs -q update -d -P; s=$?
-        (( s != 0 )) && print "\n(cvs exit $s: conflicts or errors above)"
-        close $s
-    fi
+    print "[y] update (cvs -q update -d -P); each conflict is asked: overwrite or keep"
+    (( nlocal )) && print "[r] reset to the server state: overwrite your $nlocal changed file(s) (cvs -q update -C -d -P)"
+    read -k1 "a?[y/r/N] "; echo
+    case $a in
+      y)
+        print -P "%B$ cvs -q update -d -P%b"
+        cvs -q update -d -P 2>&1 | tee "$log"; s=${pipestatus[1]}
+        conflicts=(${(f)"$(sed -n 's/^C //p' "$log")"})
+        if (( ${#conflicts} )); then
+          s=0   # cvs exits 1 for the conflicts themselves; from here only the -C runs count
+          print "\n${#conflicts} conflict(s); each file now holds <<<<<<< markers, your version is saved beside it as .#<file>.<revision>"
+          for f in $conflicts; do
+            read -k1 "c?  $f — [o] overwrite with the server version, [k] keep the markers: "; echo
+            if [[ $c == o ]]; then refetch "$f" || s=$?; fi
+          done
+        fi
+        rm -f "$log"
+        (( s != 0 )) && print "\n(cvs exit $s: errors above)"
+        close $s ;;
+      r)
+        if read -q "?Overwrite $nlocal locally changed file(s) with the server version? Your versions stay beside them as .#<file>.* [y/N] "; then
+          echo
+          for f in ${(f)"$(sed -n 's/^C //p' "$log")"}; do mv -- "$f" "${f:h}/.#${f:t}.replaced"; done
+          print -P "%B$ cvs -q update -C -d -P%b"
+          cvs -q update -C -d -P; s=$?
+          rm -f "$log"
+          (( s != 0 )) && print "\n(cvs exit $s: errors above)"
+          close $s
+        fi
+        rm -f "$log"; close 0 ;;
+    esac
+    rm -f "$log"
     close 0
     """
 
