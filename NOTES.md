@@ -49,6 +49,7 @@ The entries remain in their existing order so references from code and older not
 
 ### Navigation, terminal, themes and core structure
 
+- [2026-12-01 — ⌥B in yazi's rename field became Esc](#2026-12-01--b-in-yazis-rename-field-became-esc)
 - [2026-11-12 — Dragging the edge of a column that yazi draws](#2026-11-12--dragging-the-edge-of-a-column-that-yazi-draws)
 - [2026-10-20 — A blocking yazi shell must not trigger a pane resize](#2026-10-20--a-blocking-yazi-shell-must-not-trigger-a-pane-resize)
 - [2026-11-25 — A `U` sign outlived the update that fetched the file](#2026-11-25--a-u-sign-outlived-the-update-that-fetched-the-file)
@@ -482,3 +483,11 @@ end
 **Solution:** `readCVSRemoteCache` returns nothing once `CVS/Entries` or `CVS/Entries.Log` is newer than the check (`cvsRemoteCheckIsSuperseded`). CVS rewrites those files on every update, commit, add and remove, so the rule covers every way of updating and every subdirectory, and all readers share it because they share the read function. Cost: one extra dry run after such an operation.
 
 **Gotcha:** The dry run itself (`cvs -n`) must not touch `CVS/Entries`, or every check would invalidate itself; checked on a real checkout (Entries from 13:04, still untouched after a check at 18:14). The cache stores the check's *start*, cut to whole seconds; the comparison therefore treats a rewrite in that same second as later — an extra check rather than a missed update. The other direction is unchanged: someone else's commit shows only after the cached answer expires.
+
+## 2026-12-01 — ⌥B in yazi's rename field became Esc
+
+**Problem:** In yazi's input fields (rename, create, search) ⌥B and ⌥F did not move by word. The first ⌥B turned the bar cursor into a block (yazi's normal mode), a second one closed the field. In a plain pty, yazi handled the same bytes correctly.
+
+**Solution:** SwiftTerm sends Option+key in the legacy encoding as two writes, `ESC` and then the character (seen with a headless `TerminalView` that logs its `send` calls). yazi reads keys through crossterm, which has no escape timeout: an `ESC` that arrives alone is the Esc key. Reproduced against yazi 26.5.6 in a pty: `ESC` and `b` in one write move a word back, the same bytes 2 ms apart switch to normal mode. A local keyDown monitor (`startMetaKeyMonitor`) now sends `ESC` plus the character as one write (`metaKeySequence`); zsh and nvim were unaffected because they wait for the next byte after `ESC`.
+
+**Gotcha:** The monitor runs before the menu, so it asks the main menu first; otherwise ⌥[ / ⌥] and the ⌥-arrows would reach the terminal instead of moving focus. It stays out of the way when a program has switched on the kitty keyboard protocol, because SwiftTerm then encodes ⌥B as one `CSI 98;3u` sequence anyway.

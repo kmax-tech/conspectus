@@ -427,6 +427,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
         startPreviewClickMonitor()
         startMouseHistoryMonitor()
         startContextMenuMonitor()
+        startMetaKeyMonitor()
     }
 
     /// SwiftTerm (1.15.0) can wedge its display-update pipeline under fast

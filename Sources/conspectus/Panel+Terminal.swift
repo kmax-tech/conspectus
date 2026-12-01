@@ -9,6 +9,32 @@ import ConspectusCore
 // of the terminal-process lifecycle delegate.
 
 extension Panel {
+    /// Send Option+key to a focused terminal as ONE write (ESC + character)
+    /// instead of SwiftTerm's two. yazi (crossterm) has no escape timeout, so
+    /// a lone ESC is the Esc key: ⌥B in the rename field switched to normal
+    /// mode, a second ⌥B cancelled the rename. See `metaKeySequence`.
+    ///
+    /// Acts only where SwiftTerm would send the legacy ESC prefix itself:
+    /// a terminal is first responder, Option is Meta, ⌘ is not held, and no
+    /// kitty keyboard protocol is active (that encoding is already one write).
+    /// Menu shortcuts with ⌥ (⌥[ / ⌥], ⌥-arrows) keep priority: the main menu
+    /// is asked first, because this monitor runs before it.
+    /// Side effects: installs a local keyDown monitor; writes to the pty.
+    func startMetaKeyMonitor() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let term = self?.window?.firstResponder as? LocalProcessTerminalView,
+                  term.optionAsMetaKey,
+                  event.modifierFlags.contains(.option),
+                  !event.modifierFlags.contains(.command),
+                  term.getTerminal().keyboardEnhancementFlags.isEmpty,
+                  let raw = event.charactersIgnoringModifiers,
+                  let seq = metaKeySequence(charactersIgnoringModifiers: raw) else { return event }
+            if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return nil }
+            term.send(txt: seq)
+            return nil
+        }
+    }
+
     @objc func toggleBottomTerminal() { bottomTerm == nil ? openBottomTerminal() : closeBottomTerminal() }
 
     /// ⌘W: close the terminal panel if open; a no-op otherwise (never closes
