@@ -92,6 +92,8 @@ let cheatSheetGroups: [CheatSheetGroup] = [
                     ("⌥⌘U", "VCS Update… for yazi's folder: CVS dry run (cvs -n -q update -d) or"),
                     ("", "  git fetch + incoming log in the terminal panel, the real update"),
                     ("", "  (cvs update / git pull --ff-only) only after y; also in the context menu"),
+                    ("⇧⌥⌘U", "CVS Force Update for yazi's folder: cvs update -C after one y —"),
+                    ("", "  the server version wins; your files stay as .#<file>.*"),
                     ("⌥⌘P", "print the previewed file (File menu) — macOS print dialog;"),
                     ("", "  PDF page-for-page, image to a page, source/markdown paginated"),
                     ("⇧⌘[ / ⇧⌘]", "previous / next yazi tab (the kitty/WezTerm tab chord)"),

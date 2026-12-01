@@ -139,10 +139,17 @@ extension Panel {
     /// nothing runs. Side effects: kills a running panel shell, drops the
     /// cached server check (the run supersedes it, and an update changes
     /// exactly what it recorded), spawns zsh with cvs or git.
-    func openVCSUpdate(in dir: String) {
+    /// `force` (⇧⌥⌘U) runs `cvsForceUpdateScript` instead: no dry run, the
+    /// server version wins after one keypress; git has no force variant, so
+    /// a git repository beeps.
+    func openVCSUpdate(in dir: String, force: Bool = false) {
         let script: String, key: String, cache: String
         if cvsWorkingDir(for: dir) != nil {
-            (script, key, cache) = (cvsUpdateScript, dir, cvsRemoteCacheDir)
+            (script, key, cache) = (force ? cvsForceUpdateScript : cvsUpdateScript, dir, cvsRemoteCacheDir)
+        } else if force {
+            NSSound.beep()
+            warn("conspectus: CVS Force Update — \(dir) is not a CVS checkout (no CVS/Root); git has no force variant here")
+            return
         } else if let root = gitWorkingDir(for: dir) {
             (script, key, cache) = (gitUpdateScript, root, gitRemoteCacheDir)
         } else {
@@ -159,6 +166,9 @@ extension Panel {
 
     /// ⌥⌘U — VCS Update… for the directory the active yazi pane is in.
     @objc func vcsUpdateHere() { openVCSUpdate(in: currentYaziDir()) }
+
+    /// ⇧⌥⌘U — CVS Force Update for the directory the active yazi pane is in.
+    @objc func cvsForceUpdateHere() { openVCSUpdate(in: currentYaziDir(), force: true) }
 
     /// Start the panel's login zsh with `script`; `args` arrive as $1, $2, …
     /// (positional, so paths are never spliced into shell source). Side
@@ -338,6 +348,44 @@ extension Panel {
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
 }
 
+/// Shared start of both CVS panel scripts ($1 = the directory): cd there,
+/// `close` (wait for a key, exit), and `refetch` — the one home of the
+/// conflict case: a file cvs already merged with conflicts is not
+/// overwritten by `update -C` (it answers `C` again, exit 1), so it is moved
+/// aside as `.#<file>.replaced` and `update` fetches it anew. The shell's
+/// `cuf` (dotfiles) does the same for a terminal.
+private let cvsPanelPrelude = """
+    cd "$1" || { read -k1 "?(any key closes)"; exit 1 }
+    close() { echo; read -k1 "?(any key closes)"; exit $1 }
+    refetch() { mv -- "$1" "${1:h}/.#${1:t}.replaced" && cvs -q update -- "$1" }
+
+    """
+
+/// The panel script behind CVS Force Update (⇧⌥⌘U, $1 = the directory):
+/// the server version wins, without the dry run. One keypress confirms,
+/// then `cvs -q update -C -d -P` runs recursively; files it reports as
+/// still conflicted go through `refetch`. Nothing is deleted: `-C` keeps
+/// each overwritten file as `.#<file>.<revision>`, `refetch` as
+/// `.#<file>.replaced`; unknown files (`?`) stay. An aborted cvs (server
+/// unreachable) is reported as such. Any key closes the panel.
+private let cvsForceUpdateScript = cvsPanelPrelude + """
+    print -P "%BCVS Force Update%b in ${PWD/#$HOME/~} (and below): the server version wins."
+    print "Local changes stay beside each file as .#<file>.<revision>; unknown files stay."
+    read -q "?Overwrite now (cvs -q update -C -d -P)? [y/N] " || close 0
+    echo; print -P "%B$ cvs -q update -C -d -P%b"
+    log=$(mktemp -t conspectus-cvs) || close 1
+    cvs -q update -C -d -P 2>&1 | tee "$log"; s=${pipestatus[1]}
+    if grep -q 'update aborted]' "$log"; then print "\ncvs failed (exit $s) — nothing updated"; rm -f "$log"; close $s; fi
+    conflicts=(${(f)"$(sed -n 's/^C //p' "$log")"})
+    rm -f "$log"
+    if (( ${#conflicts} )); then
+        s=0   # cvs exits 1 for the conflicts themselves; from here only the refetches count
+        for f in $conflicts; do refetch "$f" || s=$?; done
+    fi
+    (( s != 0 )) && print "\n(cvs exit $s: errors above)"
+    close $s
+    """
+
 /// The panel script behind CVS Update… ($1 = the directory). Recursive from
 /// there, as cvs is by default. Step one is the dry run `cvs -n -q update -d`
 /// — one line per file that differs locally or on the server (`U`/`P` =
@@ -357,12 +405,7 @@ extension Panel {
 /// key closes the panel at the end. Tested on a throwaway repository
 /// (2026-12-01): update + overwrite, update + keep, reset, cancel, reset
 /// with a file already conflicted by an earlier update.
-private let cvsUpdateScript = """
-    cd "$1" || { read -k1 "?(any key closes)"; exit 1 }
-    close() { echo; read -k1 "?(any key closes)"; exit $1 }
-    # A file cvs already merged with conflicts is not overwritten by update -C
-    # (it answers C again, exit 1): move it aside, then let update fetch it anew.
-    refetch() { mv -- "$1" "${1:h}/.#${1:t}.replaced" && cvs -q update -- "$1" }
+private let cvsUpdateScript = cvsPanelPrelude + """
     print -P "%B$ cvs -n -q update -d%b   in ${PWD/#$HOME/~}"
     log=$(mktemp -t conspectus-cvs) || close 1
     cvs -n -q update -d 2>&1 | tee "$log"; s=${pipestatus[1]}

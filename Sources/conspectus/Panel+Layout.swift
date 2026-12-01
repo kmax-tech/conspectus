@@ -580,6 +580,13 @@ extension Panel {
         vcsUpdate.keyEquivalentModifierMask = [.command, .option]
         vcsUpdate.target = self
         goMenu.addItem(vcsUpdate)
+        // ⇧⌥⌘U — the stronger form on Shift (as lazycvs' u / U): CVS update
+        // -C for yazi's folder, server version wins after one keypress.
+        let forceUpdate = NSMenuItem(title: "CVS Force Update (server wins)", action: #selector(cvsForceUpdateHere),
+                                     keyEquivalent: "U")
+        forceUpdate.keyEquivalentModifierMask = [.command, .option]
+        forceUpdate.target = self
+        goMenu.addItem(forceUpdate)
         // Network Mounts is a submenu built when it opens (Panel+Mounts,
         // `menuNeedsUpdate`): Show in Preview (⇧⌘K, Finder's Go ▸ Network),
         // then Mount / Unmount per mount. A fixed first item keeps the key
