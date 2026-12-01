@@ -28,3 +28,16 @@ final class MetaKeyTests: XCTestCase {
         XCTAssertNil(metaKeySequence(charactersIgnoringModifiers: "ab"))
     }
 }
+
+final class WordJumpTests: XCTestCase {
+    func testLegacyEncodingIsEscLetter() {
+        XCTAssertEqual(wordJumpSequence(.backward, kittyKeyboard: false), "\u{1b}b")
+        XCTAssertEqual(wordJumpSequence(.forward, kittyKeyboard: false), "\u{1b}f")
+    }
+
+    func testKittyEncodingIsCsiU() {
+        // same bytes SwiftTerm sends for ⌥B / ⌥F with the protocol on
+        XCTAssertEqual(wordJumpSequence(.backward, kittyKeyboard: true), "\u{1b}[98;3u")
+        XCTAssertEqual(wordJumpSequence(.forward, kittyKeyboard: true), "\u{1b}[102;3u")
+    }
+}

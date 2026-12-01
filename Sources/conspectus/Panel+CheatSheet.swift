@@ -74,6 +74,7 @@ let cheatSheetGroups: [CheatSheetGroup] = [
                     ("", "  text/markdown preview together, for this session (PDF: + / - in the preview)"),
                     ("⌘K", "this cheat sheet — type to filter it, Esc hands the keys back to yazi"),
                     ("⌥← → / ⌥[ ]", "cycle pane focus (→ into preview: arrows page/scroll)"),
+                    ("", "  in a yazi input field (rename, search) ⌥← → jump by word"),
                     ("⌃⌘← / ⌃⌘→", "resize: narrow / widen the focused pane (WezTerm-style)"),
                     ("click", "focus the clicked pane (border follows); on a folder row: enter it"),
                     ("right-click", "Finder's file menu for the item under the mouse: Open, Open With,"),

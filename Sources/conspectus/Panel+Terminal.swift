@@ -8,7 +8,44 @@ import ConspectusCore
 // the shell, reopening starts a fresh one in the current yazi dir. Also home
 // of the terminal-process lifecycle delegate.
 
+/// A terminal view that remembers whether the program inside shows the text
+/// cursor. yazi hides it while browsing and shows it exactly while one of its
+/// input fields (rename, create, search, …) is open — checked against yazi
+/// 26.5.6 in a pty — so `cursorShown` in a yazi pane means "an input is open".
+/// Starts true: a fresh terminal shows the cursor until a program hides it.
+final class CursorTrackingTerminalView: LocalProcessTerminalView {
+    private(set) var cursorShown = true
+
+    override func showCursor(source: Terminal) {
+        cursorShown = true
+        super.showCursor(source: source)
+    }
+
+    override func hideCursor(source: Terminal) {
+        cursorShown = false
+        super.hideCursor(source: source)
+    }
+}
+
 extension Panel {
+    /// ⌥← / ⌥→ as word jumps while a yazi input field is open; nil when the
+    /// key should stay the pane-focus shortcut. Only the yazi panes (`term`,
+    /// `term2`) — the editor has its own split handoff, the bottom shell keeps
+    /// the documented trade-off. Exactly ⌥ held (no ⌘, ⌃, ⇧): ⌥⌘-arrows stay
+    /// the focus aliases, so there is always a way out of an open input.
+    func yaziInputWordJump(_ event: NSEvent) -> (CursorTrackingTerminalView, WordDirection)? {
+        guard let t = window?.firstResponder as? CursorTrackingTerminalView,
+              t === term || t === term2,
+              t.cursorShown,
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                  .subtracting([.function, .numericPad]) == .option else { return nil }
+        switch event.keyCode {
+        case 123: return (t, .backward)   // ←
+        case 124: return (t, .forward)    // →
+        default: return nil
+        }
+    }
+
     /// Send Option+key to a focused terminal as ONE write (ESC + character)
     /// instead of SwiftTerm's two. yazi (crossterm) has no escape timeout, so
     /// a lone ESC is the Esc key: ⌥B in the rename field switched to normal
@@ -18,10 +55,17 @@ extension Panel {
     /// a terminal is first responder, Option is Meta, ⌘ is not held, and no
     /// kitty keyboard protocol is active (that encoding is already one write).
     /// Menu shortcuts with ⌥ (⌥[ / ⌥], ⌥-arrows) keep priority: the main menu
-    /// is asked first, because this monitor runs before it.
+    /// is asked first, because this monitor runs before it — except ⌥← / ⌥→
+    /// while a yazi input field is open, which become word jumps
+    /// (`yaziInputWordJump`) instead of moving the focus.
     /// Side effects: installs a local keyDown monitor; writes to the pty.
     func startMetaKeyMonitor() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if let (t, direction) = self?.yaziInputWordJump(event) {
+                let kitty = !t.getTerminal().keyboardEnhancementFlags.isEmpty
+                t.send(txt: wordJumpSequence(direction, kittyKeyboard: kitty))
+                return nil
+            }
             guard let term = self?.window?.firstResponder as? LocalProcessTerminalView,
                   term.optionAsMetaKey,
                   event.modifierFlags.contains(.option),

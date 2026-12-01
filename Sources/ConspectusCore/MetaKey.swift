@@ -21,3 +21,21 @@ public func metaKeySequence(charactersIgnoringModifiers chars: String) -> String
     if (0xF700...0xF8FF).contains(scalar.value) { return nil }
     return "\u{1b}" + chars
 }
+
+/// Direction of a word jump in a text input.
+public enum WordDirection: Equatable {
+    case backward, forward
+}
+
+/// The bytes for yazi's word jumps in an input field: `<A-b>` (back to the
+/// start of the word) and `<A-f>` (forward to the end of the word), the keys
+/// yazi's default input keymap binds. conspectus sends them for ⌥← / ⌥→
+/// while a yazi input field is open — the arrows themselves are the app's
+/// pane-focus keys and never reach yazi. `kittyKeyboard` is true when the
+/// program has switched on the kitty keyboard protocol; Alt+letter is then
+/// `CSI <codepoint>;3u` (3 = 1 + Alt), otherwise the legacy ESC + letter.
+public func wordJumpSequence(_ direction: WordDirection, kittyKeyboard: Bool) -> String {
+    let letter: Character = direction == .backward ? "b" : "f"
+    if kittyKeyboard { return "\u{1b}[\(letter.asciiValue!);3u" }
+    return "\u{1b}" + String(letter)
+}
