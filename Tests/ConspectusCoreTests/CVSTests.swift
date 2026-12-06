@@ -39,6 +39,19 @@ final class CVSTests: XCTestCase {
         XCTAssertNil(cvsWorkingDir(for: tmp + "/nope/deeper"))
     }
 
+    // MARK: lazycvs arguments
+
+    func testLazycvsArguments() {
+        XCTAssertEqual(lazycvsArguments(item: "/r/wc/a.tex", followFIFO: nil, action: nil), ["/r/wc/a.tex"])
+        XCTAssertEqual(lazycvsArguments(item: "/r/wc", followFIFO: "/tmp/f", action: nil),
+                       ["-follow", "/tmp/f", "/r/wc"])
+        // The item stays last: lazycvs reads the first non-flag argument as the path.
+        XCTAssertEqual(lazycvsArguments(item: "/r/wc", followFIFO: "/tmp/f", action: .update),
+                       ["-follow", "/tmp/f", "-action", "update", "/r/wc"])
+        XCTAssertEqual(lazycvsArguments(item: "/r/wc", followFIFO: nil, action: .forceUpdate),
+                       ["-action", "force-update", "/r/wc"])
+    }
+
     // MARK: Entries parsing
 
     func testParsesFileAndDirLinesAndSkipsLoneD() {

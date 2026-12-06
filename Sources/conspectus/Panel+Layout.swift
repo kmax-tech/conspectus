@@ -572,16 +572,17 @@ extension Panel {
         reveal.keyEquivalentModifierMask = [.command, .option]
         reveal.target = self
         goMenu.addItem(reveal)
-        // ⌥⌘U — CVS dry run or git fetch, then the confirmed update, for the
-        // folder yazi is in; a menu key, so it works from every pane (no
-        // yazi keymap needed).
+        // ⌥⌘U — update the folder yazi is in after a look at what changes:
+        // lazycvs' update preview in a CVS checkout, git fetch + log in a
+        // git repository; a menu key, so it works from every pane (no yazi
+        // keymap needed).
         let vcsUpdate = NSMenuItem(title: "VCS Update… (CVS / git)", action: #selector(vcsUpdateHere),
                                    keyEquivalent: "u")
         vcsUpdate.keyEquivalentModifierMask = [.command, .option]
         vcsUpdate.target = self
         goMenu.addItem(vcsUpdate)
-        // ⇧⌥⌘U — the stronger form on Shift (as lazycvs' u / U): CVS update
-        // -C for yazi's folder, server version wins after one keypress.
+        // ⇧⌥⌘U — the stronger form on Shift (as lazycvs' u / U): lazycvs'
+        // force update for yazi's folder, server version wins after one y.
         let forceUpdate = NSMenuItem(title: "CVS Force Update (server wins)", action: #selector(cvsForceUpdateHere),
                                      keyEquivalent: "U")
         forceUpdate.keyEquivalentModifierMask = [.command, .option]

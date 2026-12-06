@@ -493,3 +493,11 @@ end
 **Gotcha:** The monitor runs before the menu, so it asks the main menu first; otherwise ⌥[ / ⌥] and the ⌥-arrows would reach the terminal instead of moving focus. It stays out of the way when a program has switched on the kitty keyboard protocol, because SwiftTerm then encodes ⌥B as one `CSI 98;3u` sequence anyway.
 
 **Addendum, same day — ⌥← / ⌥→ in an open yazi input field:** The arrows are the app's pane-focus keys and never reach yazi. While a yazi input field is open they now send yazi's word jumps `<A-b>` / `<A-f>` instead (`yaziInputWordJump`, `wordJumpSequence`). The open field is detected by the text cursor: yazi hides it while browsing and shows it exactly while an input is open (rename, search, also in the field's normal mode; checked in a pty), and `CursorTrackingTerminalView` records SwiftTerm's show/hide callbacks. Gotcha: a blocking shell yazi starts in its pane also shows the cursor, so ⌥-arrows jump by word there too; ⌥⌘-arrows and ⌥[ / ⌥] always move the focus.
+
+## 2026-12-06 — CVS update had two homes: a zsh script here and Go code in lazycvs
+
+**Problem:** VCS Update… and CVS Force Update ran about 130 lines of zsh kept in a Swift string (dry run, question, update, conflict handling). lazycvs had its own update, force update and conflict dialogs. The two had drifted: only the script fetched a file anew that already held conflict markers, only lazycvs handled a local file that blocks a new server file. The script had no tests.
+
+**Solution:** lazycvs is the one home. It got the start option `-action update|force-update` (dry run, list, question, result list), and its force update of a directory now also replaces files with conflict markers. Here `openVCSUpdate` launches `lcvs -action …` through `openLazycvs`; the scripts are gone. What conspectus keeps is reading: the signs in yazi and the line above the preview (`ConspectusCore/CVS.swift`). The git half stays a script: lazygit has no start option for "show what is incoming, then pull".
+
+**Gotcha:** `cvs update -C` does not overwrite a file that already holds conflict markers; it prints `C <file>` again and exits 1, the same status as an unreachable server. lazycvs issue 065 has the output. The backup of such a file is now `<file>.lazycvs-backup`, no longer `.#<file>.replaced`. The dotfiles shell function `cuf` still does the old move on its own.

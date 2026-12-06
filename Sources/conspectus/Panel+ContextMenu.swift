@@ -350,7 +350,7 @@ extension Panel: NSServicesMenuRequestor {
     }
 
     /// CVS Update… / Git Update…: preview + confirmed update in the item's
-    /// checkout dir or repository root. Side effects: see `openVCSUpdate`.
+    /// checkout dir (by lazycvs) or repository root (by the git script). Side effects: see `openVCSUpdate`.
     @objc func contextVCSUpdate(_ sender: Any?) {
         guard let t = target(of: sender), let dir = t.dir else {
             warn("conspectus: VCS Update item without a working dir — ignored"); return

@@ -103,21 +103,22 @@ extension Panel {
     }
 
     /// Context menu → Open in lazycvs: the terminal panel opens running
-    /// `lcvs [-follow <fifo>] <path>` in `dir` (lcvs walks up to the CVS/Root
-    /// marker and lands on the item). With the follow channel up, every
-    /// directory yazi enters afterwards is sent to lazycvs
-    /// (`followInLazycvs`). Quitting lazycvs normally closes the panel; if
-    /// lcvs fails (not on PATH, not built, too old for -follow) its error
-    /// stays visible above a shell in `dir`. An already open panel is
-    /// replaced — the panel is a fresh shell per open by design. Side
-    /// effects: kills a running panel shell, creates the follow FIFO, spawns
-    /// lcvs.
-    func openLazycvs(in dir: String, at path: String) {
+    /// `lcvs [-follow <fifo>] [-action <name>] <path>` in `dir` (lcvs walks
+    /// up to the CVS/Root marker and lands on the item). With `action`
+    /// lazycvs starts in that action — how the update keys reach it
+    /// (`openVCSUpdate`). With the follow channel up, every directory yazi
+    /// enters afterwards is sent to lazycvs (`followInLazycvs`). Quitting
+    /// lazycvs normally closes the panel; if lcvs fails (not on PATH, not
+    /// built, too old for -follow or -action) its error stays visible above
+    /// a shell in `dir`. An already open panel is replaced — the panel is a
+    /// fresh shell per open by design. Side effects: kills a running panel
+    /// shell, creates the follow FIFO, spawns lcvs.
+    func openLazycvs(in dir: String, at path: String, action: LazycvsStartAction? = nil) {
         closeBottomTerminal()
-        let follow = openLazycvsFollow() ? ["-follow", lazycvsFollowPath] : []
+        let followFIFO = openLazycvsFollow() ? lazycvsFollowPath : nil
         lazycvsFollowedDir = isDirectory(path) ? path : (path as NSString).deletingLastPathComponent
         startBottomTerminal(script: "cd \"$1\" && shift && \(lazycvsCommand) \"$@\" && exit; exec zsh -i",
-                            args: [dir] + follow + [path],
+                            args: [dir] + lazycvsArguments(item: path, followFIFO: followFIFO, action: action),
                             height: outerSplit.frame.height * lazycvsPanelShare)
     }
 
@@ -200,38 +201,48 @@ extension Panel {
     }
 
     /// VCS Update… (⌥⌘U on the dir yazi is in, or the context menu on an
-    /// item's checkout or repository dir): the terminal panel runs
-    /// `cvsUpdateScript` in a CVS checkout — dry run first, the real update
-    /// only after a `y` — or `gitUpdateScript` in a git repository — fetch
-    /// and the incoming log first, `git pull --ff-only` only after a `y`. A
-    /// directory that is both is answered as CVS, like the line. An open
-    /// panel is replaced, like for lazycvs. Outside both: beep + stderr,
-    /// nothing runs. Side effects: kills a running panel shell, drops the
-    /// cached server check (the run supersedes it, and an update changes
-    /// exactly what it recorded), spawns zsh with cvs or git.
-    /// `force` (⇧⌥⌘U) runs `cvsForceUpdateScript` instead: no dry run, the
-    /// server version wins after one keypress; git has no force variant, so
-    /// a git repository beeps.
+    /// item's checkout or repository dir), in the terminal panel.
+    /// In a CVS checkout lazycvs does it (`lcvs -action update <dir>`): it
+    /// lists what an update would change and asks. The update logic has its
+    /// one home there; conspectus only launches it, so without `lcvs` the
+    /// panel shows its error above a shell, as for Open in lazycvs.
+    /// In a git repository `gitUpdateScript` runs — fetch and the incoming
+    /// log first, `git pull --ff-only` only after a `y`.
+    /// A directory that is both is answered as CVS, like the line. An open
+    /// panel is replaced. Outside both: beep + stderr, nothing runs.
+    /// `force` (⇧⌥⌘U) is `lcvs -action force-update <dir>`: one question,
+    /// then the server version wins; git has no force variant, so a git
+    /// repository beeps.
+    /// Side effects: kills a running panel shell, drops the cached server
+    /// check (the run supersedes it, and an update changes exactly what it
+    /// recorded), spawns lcvs or zsh with git.
     func openVCSUpdate(in dir: String, force: Bool = false) {
-        let script: String, key: String, cache: String
-        if cvsWorkingDir(for: dir) != nil {
-            (script, key, cache) = (force ? cvsForceUpdateScript : cvsUpdateScript, dir, cvsRemoteCacheDir)
-        } else if force {
+        if let checkoutDir = cvsWorkingDir(for: dir) {
+            dropRemoteCheck(for: checkoutDir, cacheDir: cvsRemoteCacheDir)
+            openLazycvs(in: checkoutDir, at: dir, action: force ? .forceUpdate : .update)
+            return
+        }
+        if force {
             NSSound.beep()
             warn("conspectus: CVS Force Update — \(dir) is not a CVS checkout (no CVS/Root); git has no force variant here")
             return
-        } else if let root = gitWorkingDir(for: dir) {
-            (script, key, cache) = (gitUpdateScript, root, gitRemoteCacheDir)
-        } else {
+        }
+        guard let root = gitWorkingDir(for: dir) else {
             NSSound.beep()
             warn("conspectus: VCS Update — \(dir) is neither a CVS checkout (no CVS/Root) nor in a git repository")
             return
         }
         closeBottomTerminal()
-        // Deliberate try?: no cache file yet is the normal case.
-        try? FileManager.default.removeItem(atPath: remoteCachePath(for: key, cacheDir: cache))
-        startBottomTerminal(script: script, args: [key],
+        dropRemoteCheck(for: root, cacheDir: gitRemoteCacheDir)
+        startBottomTerminal(script: gitUpdateScript, args: [root],
                             height: outerSplit.frame.height * lazycvsPanelShare)
+    }
+
+    /// Forget the cached server check of `key` (a checkout directory or a
+    /// repository root). Side effects: removes the cache file.
+    private func dropRemoteCheck(for key: String, cacheDir: String) {
+        // Deliberate try?: no cache file yet is the normal case.
+        try? FileManager.default.removeItem(atPath: remoteCachePath(for: key, cacheDir: cacheDir))
     }
 
     /// ⌥⌘U — VCS Update… for the directory the active yazi pane is in.
@@ -417,107 +428,6 @@ extension Panel {
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
 }
-
-/// Shared start of both CVS panel scripts ($1 = the directory): cd there,
-/// `close` (wait for a key, exit), and `refetch` — the one home of the
-/// conflict case: a file cvs already merged with conflicts is not
-/// overwritten by `update -C` (it answers `C` again, exit 1), so it is moved
-/// aside as `.#<file>.replaced` and `update` fetches it anew. The shell's
-/// `cuf` (dotfiles) does the same for a terminal.
-private let cvsPanelPrelude = """
-    cd "$1" || { read -k1 "?(any key closes)"; exit 1 }
-    close() { echo; read -k1 "?(any key closes)"; exit $1 }
-    refetch() { mv -- "$1" "${1:h}/.#${1:t}.replaced" && cvs -q update -- "$1" }
-
-    """
-
-/// The panel script behind CVS Force Update (⇧⌥⌘U, $1 = the directory):
-/// the server version wins, without the dry run. One keypress confirms,
-/// then `cvs -q update -C -d -P` runs recursively; files it reports as
-/// still conflicted go through `refetch`. Nothing is deleted: `-C` keeps
-/// each overwritten file as `.#<file>.<revision>`, `refetch` as
-/// `.#<file>.replaced`; unknown files (`?`) stay. An aborted cvs (server
-/// unreachable) is reported as such. Any key closes the panel.
-private let cvsForceUpdateScript = cvsPanelPrelude + """
-    print -P "%BCVS Force Update%b in ${PWD/#$HOME/~} (and below): the server version wins."
-    print "Local changes stay beside each file as .#<file>.<revision>; unknown files stay."
-    read -q "?Overwrite now (cvs -q update -C -d -P)? [y/N] " || close 0
-    echo; print -P "%B$ cvs -q update -C -d -P%b"
-    log=$(mktemp -t conspectus-cvs) || close 1
-    cvs -q update -C -d -P 2>&1 | tee "$log"; s=${pipestatus[1]}
-    if grep -q 'update aborted]' "$log"; then print "\ncvs failed (exit $s) — nothing updated"; rm -f "$log"; close $s; fi
-    conflicts=(${(f)"$(sed -n 's/^C //p' "$log")"})
-    rm -f "$log"
-    if (( ${#conflicts} )); then
-        s=0   # cvs exits 1 for the conflicts themselves; from here only the refetches count
-        for f in $conflicts; do refetch "$f" || s=$?; done
-    fi
-    (( s != 0 )) && print "\n(cvs exit $s: errors above)"
-    close $s
-    """
-
-/// The panel script behind CVS Update… ($1 = the directory). Recursive from
-/// there, as cvs is by default. Step one is the dry run `cvs -n -q update -d`
-/// — one line per file that differs locally or on the server (`U`/`P` =
-/// newer on the server, `M`, `A`, `R`, `C`, `?`), streamed while it runs.
-/// Step two is a choice: `y` runs `cvs -q update -d -P` (flags as lazycvs
-/// uses them: new dirs come along, empty ones are pruned) and then asks for
-/// every conflicted file whether to overwrite it with the server version or
-/// keep the conflict markers; `r` (offered when the dry run lists `M`/`C`)
-/// resets the directory to the server state with `cvs -q update -C -d -P`
-/// after a second confirmation. Nothing is deleted: `-C` keeps the local
-/// version as `.#<file>.<revision>`, and a conflicted file — which `-C`
-/// does not overwrite (it answers `C` again, exit 1) — is moved aside as
-/// `.#<file>.replaced` and fetched anew. Files cvs does not know (`?`)
-/// stay. cvs exits 1 already when a file would conflict, so a non-zero
-/// status alone only gets a visible note; an aborted cvs (`[update
-/// aborted]`: server unreachable, no login) stops before the question. Any
-/// key closes the panel at the end. Tested on a throwaway repository
-/// (2026-12-01): update + overwrite, update + keep, reset, cancel, reset
-/// with a file already conflicted by an earlier update.
-private let cvsUpdateScript = cvsPanelPrelude + """
-    print -P "%B$ cvs -n -q update -d%b   in ${PWD/#$HOME/~}"
-    log=$(mktemp -t conspectus-cvs) || close 1
-    cvs -n -q update -d 2>&1 | tee "$log"; s=${pipestatus[1]}
-    if grep -q 'update aborted]' "$log"; then print "\ncvs failed (exit $s) — nothing updated"; rm -f "$log"; close $s; fi
-    (( s != 0 )) && print "\n(cvs exit $s: conflicts or warnings above)"
-    if ! grep -q '^[UPMARC?] ' "$log"; then print "Up to date: no local or server changes."; rm -f "$log"; close 0; fi
-    nlocal=$(grep -c '^[MC] ' "$log")
-    echo
-    print "[y] update (cvs -q update -d -P); each conflict is asked: overwrite or keep"
-    (( nlocal )) && print "[r] reset to the server state: overwrite your $nlocal changed file(s) (cvs -q update -C -d -P)"
-    read -k1 "a?[y/r/N] "; echo
-    case $a in
-      y)
-        print -P "%B$ cvs -q update -d -P%b"
-        cvs -q update -d -P 2>&1 | tee "$log"; s=${pipestatus[1]}
-        conflicts=(${(f)"$(sed -n 's/^C //p' "$log")"})
-        if (( ${#conflicts} )); then
-          s=0   # cvs exits 1 for the conflicts themselves; from here only the -C runs count
-          print "\n${#conflicts} conflict(s); each file now holds <<<<<<< markers, your version is saved beside it as .#<file>.<revision>"
-          for f in $conflicts; do
-            read -k1 "c?  $f — [o] overwrite with the server version, [k] keep the markers: "; echo
-            if [[ $c == o ]]; then refetch "$f" || s=$?; fi
-          done
-        fi
-        rm -f "$log"
-        (( s != 0 )) && print "\n(cvs exit $s: errors above)"
-        close $s ;;
-      r)
-        if read -q "?Overwrite $nlocal locally changed file(s) with the server version? Your versions stay beside them as .#<file>.* [y/N] "; then
-          echo
-          for f in ${(f)"$(sed -n 's/^C //p' "$log")"}; do mv -- "$f" "${f:h}/.#${f:t}.replaced"; done
-          print -P "%B$ cvs -q update -C -d -P%b"
-          cvs -q update -C -d -P; s=$?
-          rm -f "$log"
-          (( s != 0 )) && print "\n(cvs exit $s: errors above)"
-          close $s
-        fi
-        rm -f "$log"; close 0 ;;
-    esac
-    rm -f "$log"
-    close 0
-    """
 
 /// The panel script behind VCS Update… in a git repository ($1 = the
 /// repository root). Step one: `git fetch` (a human may answer a prompt

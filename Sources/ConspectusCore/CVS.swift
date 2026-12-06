@@ -22,6 +22,27 @@ public func cvsWorkingDir(for path: String) -> String? {
     return FileManager.default.fileExists(atPath: root) ? dir : nil
 }
 
+/// What lazycvs does on its own right after it opens (`lcvs -action <name>`):
+/// the two update keys hand the whole decision to lazycvs, the one home of
+/// the CVS update logic. `update` — dry run, the list of files it would
+/// change, then update / server wins / cancel; `forceUpdate` — the question
+/// "server version wins?" at once.
+public enum LazycvsStartAction: String {
+    case update = "update"
+    case forceUpdate = "force-update"
+}
+
+/// The arguments that open lazycvs (`lcvs`) on `item`: `-follow <fifo>` when
+/// the follow channel is up (lazycvs then re-roots with yazi), `-action
+/// <name>` when it should start in an action, and the item last — lcvs walks
+/// up to the checkout from there and lands on it.
+public func lazycvsArguments(item: String, followFIFO: String?, action: LazycvsStartAction?) -> [String] {
+    var args: [String] = []
+    if let followFIFO { args += ["-follow", followFIFO] }
+    if let action { args += ["-action", action.rawValue] }
+    return args + [item]
+}
+
 /// State of one directory entry relative to its CVS checkout, as far as the
 /// working copy alone can tell (see the file header for what it cannot).
 public enum CVSFileStatus: String, CaseIterable {
