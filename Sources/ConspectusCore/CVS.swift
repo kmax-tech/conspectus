@@ -24,9 +24,9 @@ public func cvsWorkingDir(for path: String) -> String? {
 
 /// What lazycvs does on its own right after it opens (`lcvs -action <name>`):
 /// the two update keys hand the whole decision to lazycvs, the one home of
-/// the CVS update logic. `update` — dry run, the list of files it would
-/// change, then update / server wins / cancel; `forceUpdate` — the question
-/// "server version wins?" at once.
+/// the CVS update logic. `update` — dry run, then lazycvs' update review: the
+/// files it would change in the main view, and update / server wins / cancel;
+/// `forceUpdate` — the question "server version wins?" at once.
 public enum LazycvsStartAction: String {
     case update = "update"
     case forceUpdate = "force-update"
