@@ -210,21 +210,15 @@ extension Panel {
     /// log first, `git pull --ff-only` only after a `y`.
     /// A directory that is both is answered as CVS, like the line. An open
     /// panel is replaced. Outside both: beep + stderr, nothing runs.
-    /// `force` (⇧⌥⌘U) is `lcvs -action force-update <dir>`: one question,
-    /// then the server version wins; git has no force variant, so a git
-    /// repository beeps.
+    /// "Server wins" has no key of its own here: it is `U` in lazycvs'
+    /// view, after the list of what would change.
     /// Side effects: kills a running panel shell, drops the cached server
     /// check (the run supersedes it, and an update changes exactly what it
     /// recorded), spawns lcvs or zsh with git.
-    func openVCSUpdate(in dir: String, force: Bool = false) {
+    func openVCSUpdate(in dir: String) {
         if let checkoutDir = cvsWorkingDir(for: dir) {
             dropRemoteCheck(for: checkoutDir, cacheDir: cvsRemoteCacheDir)
-            openLazycvs(in: checkoutDir, at: dir, action: force ? .forceUpdate : .update)
-            return
-        }
-        if force {
-            NSSound.beep()
-            warn("conspectus: CVS Force Update — \(dir) is not a CVS checkout (no CVS/Root); git has no force variant here")
+            openLazycvs(in: checkoutDir, at: dir, action: .update)
             return
         }
         guard let root = gitWorkingDir(for: dir) else {
@@ -247,9 +241,6 @@ extension Panel {
 
     /// ⌥⌘U — VCS Update… for the directory the active yazi pane is in.
     @objc func vcsUpdateHere() { openVCSUpdate(in: currentYaziDir()) }
-
-    /// ⇧⌥⌘U — CVS Force Update for the directory the active yazi pane is in.
-    @objc func cvsForceUpdateHere() { openVCSUpdate(in: currentYaziDir(), force: true) }
 
     /// Start the panel's login zsh with `script`; `args` arrive as $1, $2, …
     /// (positional, so paths are never spliced into shell source). Side

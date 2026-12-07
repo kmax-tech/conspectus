@@ -23,13 +23,13 @@ public func cvsWorkingDir(for path: String) -> String? {
 }
 
 /// What lazycvs does on its own right after it opens (`lcvs -action <name>`):
-/// the two update keys hand the whole decision to lazycvs, the one home of
-/// the CVS update logic. `update` — dry run, then lazycvs' update review: the
-/// files it would change in the main view, and update / server wins / cancel;
-/// `forceUpdate` — the question "server version wins?" at once.
+/// the update key hands the whole decision to lazycvs, the one home of the
+/// CVS update logic. `update` — dry run, then lazycvs' update review: the
+/// files it would change in the main view, and update / server wins / cancel.
+/// lazycvs also knows `force-update`; conspectus has no key for it since
+/// 2026-12-07, because `U` in the review is the same with the list first.
 public enum LazycvsStartAction: String {
     case update = "update"
-    case forceUpdate = "force-update"
 }
 
 /// The arguments that open lazycvs (`lcvs`) on `item`: `-follow <fifo>` when

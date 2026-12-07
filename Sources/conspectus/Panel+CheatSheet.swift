@@ -93,8 +93,6 @@ let cheatSheetGroups: [CheatSheetGroup] = [
                     ("⌥⌘U", "VCS Update… for yazi's folder, in the terminal panel: lazycvs shows"),
                     ("", "  the files a CVS update would change (u update, U server wins, esc cancel);"),
                     ("", "  git: fetch + incoming log, git pull --ff-only after y; also in the context menu"),
-                    ("⇧⌥⌘U", "CVS Force Update for yazi's folder: lazycvs asks once, then the server"),
-                    ("", "  version wins; your files stay as .#<file>.* or <file>.lazycvs-backup"),
                     ("⌥⌘P", "print the previewed file (File menu) — macOS print dialog;"),
                     ("", "  PDF page-for-page, image to a page, source/markdown paginated"),
                     ("⇧⌘[ / ⇧⌘]", "previous / next yazi tab (the kitty/WezTerm tab chord)"),

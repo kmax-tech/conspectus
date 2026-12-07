@@ -48,8 +48,6 @@ final class CVSTests: XCTestCase {
         // The item stays last: lazycvs reads the first non-flag argument as the path.
         XCTAssertEqual(lazycvsArguments(item: "/r/wc", followFIFO: "/tmp/f", action: .update),
                        ["-follow", "/tmp/f", "-action", "update", "/r/wc"])
-        XCTAssertEqual(lazycvsArguments(item: "/r/wc", followFIFO: nil, action: .forceUpdate),
-                       ["-action", "force-update", "/r/wc"])
     }
 
     // MARK: Entries parsing
