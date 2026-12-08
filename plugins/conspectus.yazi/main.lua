@@ -412,6 +412,25 @@ local function install_breadcrumb_click()
 	end
 end
 
+-- Tell the app yazi's yank buffer (`@YANK:<copy|cut>:<path>\t<path>…`), but
+-- only when it differs from what was last told. Called on yazi's `yank`
+-- event and on every hover: a buffer yazi restores at start — it keeps the
+-- last yank in ~/.local/state/yazi/.dds and shares it between instances —
+-- arrives without a `yank` event, so the app showed "clipboard is empty"
+-- beside yazi's own count badge (2026-12-08). Sync context only (reads cx).
+local last_yank
+local function announce_yank(fifo)
+	local mode = cx.yanked.is_cut and "cut" or "copy"
+	local paths = {}
+	for _, url in pairs(cx.yanked) do
+		paths[#paths + 1] = tostring(url)
+	end
+	local msg = "@YANK:" .. mode .. ":" .. table.concat(paths, "\t")
+	if msg == last_yank then return end
+	last_yank = msg
+	fifo_write(fifo, msg)
+end
+
 function M:setup()
 	-- pcall-guarded env reads in case the yazi sandbox withholds os.getenv.
 	local ok, fifo = pcall(function() return os.getenv("QLPEEK_FIFO") end)
@@ -434,6 +453,8 @@ function M:setup()
 					content = "cannot read the sort preference — the folder listing keeps its default order (" .. tostring(sort) .. ")" })
 			end
 			fifo_write(fifo, path)
+			-- The buffer yazi restored at start never fired a `yank` event.
+			announce_yank(fifo)
 			-- A context-menu operation waits for exactly its file to be the
 			-- hovered one; any other hover cancels it (never act on a
 			-- neighbour because a reveal landed elsewhere).
@@ -451,14 +472,7 @@ function M:setup()
 		-- counts). Empty buffer (Y/X, paste-after-cut) announces too — that
 		-- clears the bar. In split mode both panes fire (sync_yanked), the
 		-- app receives the same state twice; harmless.
-		ps.sub("yank", function()
-			local mode = cx.yanked.is_cut and "cut" or "copy"
-			local paths = {}
-			for _, url in pairs(cx.yanked) do
-				paths[#paths + 1] = tostring(url)
-			end
-			fifo_write(fifo, "@YANK:" .. mode .. ":" .. table.concat(paths, "\t"))
-		end)
+		ps.sub("yank", function() announce_yank(fifo) end)
 	end
 
 	local ok2, peer = pcall(function() return os.getenv("CONSPECTUS_PEER") end)
