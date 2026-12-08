@@ -109,6 +109,7 @@ conspectus split       # two yazi panes side by side (dual-pane copy)
 conspectus split ~/work
 conspectus triple      # two yazi panes + Quick Look preview (3 panes)
 conspectus ide         # yazi | nvim | preview — a small IDE (see below)
+conspectus --help      # the ways to start it; an unknown option prints this too and exits 2
 conspectus ssh <host>:projects  # a remote machine over sshfs, also TRAMP paths (see below)
 ./install-app.sh       # assemble /Applications/Conspectus.app (Finder/Dock icon)
 ```

@@ -50,6 +50,39 @@ if [[ -n ${CONSPECTUS_SUDO_TRANSPORT:-} ]]; then
   exit "$rc"
 fi
 
+# --- help ----------------------------------------------------------------------
+# `conspectus --help` prints the ways to start it and exits; any other
+# option the launcher does not know is refused with the same text (exit 2).
+# Before this, an unknown option fell through as a start path and opened a
+# window. Ahead of the build check, so help works on a fresh clone.
+usage() {
+  cat <<'USAGE'
+usage: conspectus [mode] [path]
+
+  conspectus [path]            yazi + preview; start in path (default: home),
+                               a file path starts in its folder on that file
+  conspectus split [path]      two yazi panes (also: -s)
+  conspectus triple [path]     two yazi panes + preview
+  conspectus ide [path]        yazi | nvim | preview
+
+  conspectus ssh [--sudo] <host>[:<path>]   a remote machine through sshfs
+  conspectus ssh-mount [--sudo] <host>      only that mount, nothing opened
+  conspectus mount <dir>       mount an entry of the automount list by hand
+  conspectus automount <dir>   the same check, reporting to yazi (plugin use)
+
+  conspectus --help            this text
+
+settings:  ~/.config/conspectus/env        CONSPECTUS_NAME=value per line
+mounts:    ~/.config/conspectus/automount  <mount point> <command> per line
+handbook:  docs/handbook.md in the conspectus repository
+USAGE
+}
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  -s) ;;
+  -*) echo "conspectus: unknown option: $1" >&2; usage >&2; exit 2 ;;
+esac
+
 # --- settings file -------------------------------------------------------------
 # ~/.config/conspectus/env holds the CONSPECTUS_* settings, one `NAME=value`
 # per line, `#` starts a comment line. Read here so a setting holds however
