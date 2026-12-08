@@ -15,7 +15,7 @@ let shortcutHints: [(key: String, label: String)] = [
     ("y→p", "copy"), ("x→p", "move"), ("d", "trash"), ("r", "rename"),
     ("a", "new"), ("cc", "path"), ("cf", "name"), ("␣", "select"),
     ("/", "find"), ("w", "tasks"), ("⇥", "info"),
-    ("⌘L", "marked+clipboard"), ("⌘D", "split"), ("⌘E", "preview"), ("⌘J", "terminal"), ("⌘K", "all keys"), ("⌘/", "bar"),
+    ("⌘L", "view selected"), ("⌘D", "split"), ("⌘E", "preview"), ("⌘J", "terminal"), ("⌘K", "all keys"), ("⌘/", "bar"),
 ]
 
 // Full cheat sheet (⌘K): yazi's default mgr keymap, grouped, plus the
