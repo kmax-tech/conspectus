@@ -278,12 +278,18 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// Bottom terminal panel: initial and minimum height.
     let termPanelHeight: CGFloat = 240
     let minTermHeight: CGFloat = 120
+    /// Least height the pane area keeps above the terminal panel — a few
+    /// yazi rows, so the folder lazycvs follows stays readable. Lower than
+    /// `minPane` (a width): with that as the floor a panel share above one
+    /// half was cut back on a laptop-sized window.
+    let minPaneAreaHeight: CGFloat = 160
     /// Context menu → Open in lazycvs: the command run in the terminal panel
     /// (the dotfiles shim around the lazycvs checkout, found on the login
     /// shell's PATH) and the window share the panel opens with — a full TUI
-    /// is cramped in the plain-shell height.
+    /// is cramped in the plain-shell height. Three quarters: lazycvs is the
+    /// thing being worked in, the panes above only show where yazi stands.
     let lazycvsCommand = "lcvs"
-    let lazycvsPanelShare: CGFloat = 0.5
+    let lazycvsPanelShare: CGFloat = 0.75
     /// Context menu → Open in lazygit: the git twin. The Homebrew binary on
     /// the login shell's PATH; it shares lazycvs's panel height.
     let lazygitCommand = "lazygit"

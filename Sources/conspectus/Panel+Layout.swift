@@ -185,7 +185,7 @@ extension Panel {
         }
         let want = terminalHeight ?? pane.frame.height
         let termH = min(max(minTermHeight, want),
-                        max(minTermHeight, h - minPane - outerSplit.dividerThickness))
+                        max(minTermHeight, h - minPaneAreaHeight - outerSplit.dividerThickness))
         let mainH = h - termH - outerSplit.dividerThickness
         split.frame = NSRect(x: 0, y: 0, width: w, height: mainH)
         pane.frame = NSRect(x: 0, y: mainH + outerSplit.dividerThickness, width: w, height: termH)
@@ -933,7 +933,7 @@ extension Panel {
     }
 
     func splitView(_ sv: NSSplitView, constrainMinCoordinate p: CGFloat, ofSubviewAt i: Int) -> CGFloat {
-        if sv === outerSplit { return max(p, minPane) }   // pane area keeps ≥ minPane height
+        if sv === outerSplit { return max(p, minPaneAreaHeight) }   // pane area keeps its minimum height
         // Left of divider i sit panes 0…i and i dividers.
         return max(p, CGFloat(i + 1) * minPane + CGFloat(i) * sv.dividerThickness)
     }
