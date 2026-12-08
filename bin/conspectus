@@ -50,6 +50,34 @@ if [[ -n ${CONSPECTUS_SUDO_TRANSPORT:-} ]]; then
   exit "$rc"
 fi
 
+# --- settings file -------------------------------------------------------------
+# ~/.config/conspectus/env holds the CONSPECTUS_* settings, one `NAME=value`
+# per line, `#` starts a comment line. Read here so a setting holds however
+# the app was started: Finder and the Dock hand over no shell environment
+# (the bundle launcher only fetches PATH), so an `export` in a zsh startup
+# file reaches a start from the terminal only.
+# A variable already in the environment wins — `CONSPECTUS_SPLIT=0.5
+# conspectus` still overrides the file for one start.
+# Values are literal: no quotes, no $VARS, nothing is executed. A leading
+# `~/` becomes $HOME/ (the directory lists expand `~` per entry themselves).
+# Any other line stops the start: a typo must not silently drop a setting.
+ENV_FILE="$HOME/.config/conspectus/env"
+load_env_file() {
+  [[ -f $ENV_FILE ]] || return 0   # no file: nothing configured, the normal case
+  local line name value n=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    n=$((n + 1))
+    [[ $line =~ ^[[:space:]]*(#.*)?$ ]] && continue
+    [[ $line =~ ^(CONSPECTUS_[A-Z0-9_]+)=(.*)$ ]] \
+      || { echo "conspectus: $ENV_FILE:$n: expected CONSPECTUS_NAME=value, got: $line" >&2; exit 1; }
+    name="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
+    [[ -n ${!name+set} ]] && continue
+    [[ $value == "~/"* ]] && value="$HOME/${value#"~/"}"
+    export "$name=$value"
+  done < "$ENV_FILE"
+}
+load_env_file
+
 # True when <dir> is a mount point right now.
 BIN="$REPO/.build/release/conspectus"
 [[ -x $BIN ]] || { echo "conspectus: not built — run $REPO/build.sh" >&2; exit 1; }
