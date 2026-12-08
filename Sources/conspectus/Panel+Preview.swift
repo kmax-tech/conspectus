@@ -838,29 +838,50 @@ extension Panel {
         folderScroll.isHidden = false   // cover the always-alive Quick Look view
     }
 
-    /// ⌘L — ask yazi for its current selection. The selection lives inside
-    /// yazi and has no change event, so it can only be PULLED: this publishes
-    /// a `panesync-selected` DDS request naming the pane whose selection is
+    /// ⌘L — one page for everything yazi holds: the marked files and the
+    /// clipboard (cut or copied). The marks live inside yazi and have no
+    /// change event, so they can only be PULLED: this publishes a
+    /// `panesync-selected` DDS request naming the pane whose marks are
     /// wanted (the focused one; anything that is not the right pane's yazi
-    /// asks the left). The plugin answers over the FIFO (`@SELECTED:`), which
-    /// lands in `showSelectedList`. Side effects: spawns `ya pub-to`.
+    /// asks the left). The plugin answers over the FIFO (`@SELECTED:`), and
+    /// `showMarkedAndClipboard` adds the clipboard from the app's mirror.
+    /// Side effects: spawns `ya pub-to`.
     @objc func requestSelectedList() {
         publishToYazi("panesync-selected",
                       body: peerLetter(of: window.firstResponder as? LocalProcessTerminalView))
     }
 
-    /// Show yazi's selection as a clickable list in the folder-listing pane
-    /// (the `@SELECTED:` answer to ⌘L). Same cover discipline as showFolder
+    /// The two sections of ⌘L's page for `marked` (yazi's `@SELECTED:`
+    /// answer) and the clipboard as last announced (`yankState`). Each
+    /// heading says what it lists and which key put the files there, in the
+    /// colour of yazi's count badge for it: yellow marked, red cut, green
+    /// copied.
+    func markedAndClipboardSections(marked: [String]) -> [FileListSection] {
+        let pal = activePalette()
+        let clip = yankState?.paths ?? []
+        let isCut = yankState?.isCut == true
+        let clipHeading = clip.isEmpty ? "Clipboard"
+            : isCut ? "\(clip.count) cut (x) — p moves them here"
+                    : "\(clip.count) copied (y) — p copies them here"
+        return [
+            FileListSection(heading: "\(marked.count) marked (Space / v)",
+                            color: nsColor(pal.ansi[3]), paths: marked,
+                            emptyNote: "nothing marked — Space or v marks files in yazi"),
+            FileListSection(heading: clipHeading,
+                            color: nsColor(pal.ansi[clip.isEmpty ? 3 : isCut ? 1 : 2]), paths: clip,
+                            emptyNote: "empty — y or Copy copies, x or Cut cuts"),
+        ]
+    }
+
+    /// Show ⌘L's page in the folder-listing pane: yazi's marked files and
+    /// its clipboard as clickable lists. Same cover discipline as showFolder
     /// (cover the Quick Look view, never hide it), same off-main rendering
     /// (the renderer stats every path), same generation guard (a hover racing
-    /// in afterwards wins — the list is a peek, not a mode).
-    /// `heading` / `emptyNote` name the list (default: the selection);
-    /// Show Yazi Clipboard (⇧⌘L) passes the yank buffer's.
+    /// in afterwards wins — the page is a peek, not a mode).
     /// Side effects: swaps the visible preview cover.
-    func showSelectedList(_ paths: [String], heading: String? = nil,
-                          emptyNote: String = "nothing selected — Space or v marks files in yazi") {
-        let heading = heading ?? "\(paths.count) selected"
-        logEvent("showSelectedList (\(heading))")
+    func showMarkedAndClipboard(marked: [String]) {
+        let sections = markedAndClipboardSections(marked: marked)
+        logEvent("showMarkedAndClipboard (\(sections.map { String($0.paths.count) }.joined(separator: " + ")))")
         stopWatchingPreviewFile()   // no single file to watch, like a folder
         hideAllCovers()
         lastTextPath = nil
@@ -868,7 +889,7 @@ extension Panel {
         let gen = bumpListingGeneration()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
-            let listing = renderSelectedListing(paths, heading: heading, emptyNote: emptyNote)
+            let listing = renderFileSections(sections)
             DispatchQueue.main.async {
                 guard self.isCurrentListing(gen) else { return }
                 self.showListing(listing)

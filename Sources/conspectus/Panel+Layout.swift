@@ -484,19 +484,15 @@ extension Panel {
         let noteOpen = NSMenuItem(title: "Open PDF Note in Editor (pin)", action: #selector(openPDFNote), keyEquivalent: "n")
         noteOpen.target = self
         viewMenu.addItem(noteOpen)
-        // ⌘L: yazi's selection as a clickable list in the preview — the only
-        // cross-directory view of it (yazi highlights marks only inside their
-        // source directory; the yellow badge just counts).
-        let selectedList = NSMenuItem(title: "Show Yazi Selection in Preview",
+        // ⌘L: everything yazi holds, as clickable lists in the preview — the
+        // marked files (the only cross-directory view of them: yazi highlights
+        // marks only inside their source directory) and the clipboard (what
+        // y / x / the context menu's Copy / Cut put there; the bar only names
+        // the first file). One key for both: yazi's coloured badges only count.
+        let selectedList = NSMenuItem(title: "Show Marked Files and Clipboard in Preview",
                                       action: #selector(requestSelectedList), keyEquivalent: "l")
         selectedList.target = self
         viewMenu.addItem(selectedList)
-        // ⇧⌘L: the same list for yazi's yank buffer (what y / x / the context
-        // menu's Copy / Cut hold) — the bar only names the first file.
-        let yankList = NSMenuItem(title: "Show Yazi Clipboard in Preview",
-                                  action: #selector(showYankList(_:)), keyEquivalent: "L")
-        yankList.target = self
-        viewMenu.addItem(yankList)
         let ideToggle = NSMenuItem(title: "Toggle Editor Pane (nvim)", action: #selector(toggleEditorPane), keyEquivalent: "i")
         ideToggle.target = self
         viewMenu.addItem(ideToggle)

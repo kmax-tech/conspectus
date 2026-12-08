@@ -15,7 +15,7 @@ let shortcutHints: [(key: String, label: String)] = [
     ("y→p", "copy"), ("x→p", "move"), ("d", "trash"), ("r", "rename"),
     ("a", "new"), ("cc", "path"), ("cf", "name"), ("␣", "select"),
     ("/", "find"), ("w", "tasks"), ("⇥", "info"),
-    ("⌘L", "selected"), ("⌘D", "split"), ("⌘E", "preview"), ("⌘J", "terminal"), ("⌘K", "all keys"), ("⌘/", "bar"),
+    ("⌘L", "marked+clipboard"), ("⌘D", "split"), ("⌘E", "preview"), ("⌘J", "terminal"), ("⌘K", "all keys"), ("⌘/", "bar"),
 ]
 
 // Full cheat sheet (⌘K): yazi's default mgr keymap, grouped, plus the
@@ -59,10 +59,10 @@ let cheatSheetGroups: [CheatSheetGroup] = [
                     ("⌘P", "pin preview to file (hold it while you edit; yellow border)"),
                     ("⇧⌘P", "preview off/on for the current folder + subtree (network mounts)"),
                     ("⌘I", "toggle nvim editor pane (IDE: yazi | nvim | preview)"),
-                    ("⌘L", "yazi's selected files as a clickable list in the preview"),
-                    ("", "  (the only cross-directory view — yazi highlights marks"),
-                    ("", "  only inside their own directory; the yellow badge just counts)"),
-                    ("⇧⌘L", "yazi's clipboard (y / x / Copy / Cut) as the same list"),
+                    ("⌘L", "what yazi holds, as clickable lists in the preview: the marked"),
+                    ("", "  files (Space / v) and the clipboard (y / x / Copy / Cut) —"),
+                    ("", "  the files behind yazi's count badges: yellow marked, red cut,"),
+                    ("", "  green copied; marks are highlighted only in their own directory"),
                     ("⇧⌘K", "network mounts (SMB, NFS, sshfs, Ceph) in the preview — red = no answer"),
                     ("", "  within 3 s; right-click a mount point (there or in yazi): Unmount"),
                     ("⌘J", "terminal panel (opens in yazi's dir)"),

@@ -488,13 +488,13 @@ extension Panel: NSServicesMenuRequestor {
     }
 
     /// `@SELECTED` answer from yazi: a one-shot consumer (⌘C) takes it,
-    /// otherwise it is ⌘L's list in the preview.
+    /// otherwise it is ⌘L's page in the preview.
     func selectedArrived(_ paths: [String]) {
         if let consume = selectionConsumer {
             selectionConsumer = nil
             consume(paths)
         } else {
-            showSelectedList(paths)
+            showMarkedAndClipboard(marked: paths)
         }
     }
 
@@ -544,17 +544,11 @@ extension Panel: NSServicesMenuRequestor {
     }
     @objc func contextCut(_ sender: Any?) { yaziAct("cut", sender) }
     @objc func contextPaste(_ sender: Any?) { yaziAct("paste", sender) }
-    /// Show Clipboard (context menu, and View → Show Yazi Clipboard ⇧⌘L):
-    /// yazi's yank buffer as a clickable list in the preview pane, like ⌘L's
-    /// selection list (the shortcut bar only shows the first name). Read from
-    /// the app's mirror, no round trip to yazi; an empty buffer shows a note
-    /// saying so. Side effects: swaps the preview cover.
-    @objc func showYankList(_ sender: Any?) {
-        let paths = yankState?.paths ?? []
-        let verb = yankState?.isCut == true ? "cut — paste moves them" : "copied — paste copies them"
-        showSelectedList(paths, heading: "\(paths.count) \(verb) (yazi clipboard)",
-                         emptyNote: "yazi clipboard is empty — y or Copy copies, x or Cut cuts")
-    }
+    /// Show Clipboard (context menu): ⌘L's page, which lists the clipboard
+    /// below the marked files — one view for both, reached from the menu
+    /// item that names the clipboard's count. Side effects: as
+    /// `requestSelectedList`.
+    @objc func showYankList(_ sender: Any?) { requestSelectedList() }
 
     @objc func contextNewFile(_ sender: Any?) { yaziAct("newfile", sender) }
     @objc func contextNewFolder(_ sender: Any?) { yaziAct("newdir", sender) }

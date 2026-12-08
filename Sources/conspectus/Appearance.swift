@@ -291,40 +291,53 @@ func cvsSignColor(_ status: CVSFileStatus, _ pal: Palette) -> NSColor {
     }
 }
 
-/// Render a list of files — yazi's selection (⌘L) or its yank buffer (the
-/// context menu's Show Clipboard), named by `heading` — as a clickable list
-/// in the folder-listing style: icon + name per row, the parent directory dimmed behind it (the
-/// selection spans directories, so the name alone would not say WHERE the file
-/// is). Rows carry the same .link contract as the folder listing — clicking a
-/// directory cds yazi there, clicking a file reveals it. Paths keep yazi's
-/// selection order. Does filesystem stats (isDirectory per path) — call off
-/// the main thread like `renderListing`'s loader.
-func renderSelectedListing(_ paths: [String], heading: String, emptyNote: String) -> NSAttributedString {
+/// One titled list on ⌘L's page: yazi's marked files, or its clipboard.
+/// `color` is the heading's — the colour of yazi's count badge for the same
+/// thing, so the page says in words what the badge only counts.
+struct FileListSection {
+    let heading: String
+    let color: NSColor
+    let paths: [String]
+    /// Shown instead of rows when `paths` is empty.
+    let emptyNote: String
+}
+
+/// Render ⌘L's page: each section a heading and its files as a clickable
+/// list in the folder-listing style — icon + name per row, the parent
+/// directory dimmed behind it (marks and the clipboard span directories, so
+/// the name alone would not say WHERE the file is). An empty section keeps
+/// its heading and shows its note, so the page always answers both
+/// questions. Rows carry the same .link contract as the folder listing —
+/// clicking a directory cds yazi there, clicking a file reveals it. Paths
+/// keep yazi's order. Does filesystem stats (isDirectory per path) — call
+/// off the main thread like `renderListing`'s loader.
+func renderFileSections(_ sections: [FileListSection]) -> NSAttributedString {
     let pal = activePalette()
     let fg = nsColor(pal.fg), blue = nsColor(pal.ansi[4])
+    let dim = fg.withAlphaComponent(listingDimAlpha)
     let font = terminalFont()
-    if paths.isEmpty {
-        return NSAttributedString(string: "  (\(emptyNote))",
-                                  attributes: [.font: font, .foregroundColor: fg])
-    }
     let rows = listingParagraphStyle()
     let out = NSMutableAttributedString()
-    out.append(NSAttributedString(string: "  \(heading)\n\n",
-                                  attributes: [.font: font,
-                                               .foregroundColor: nsColor(pal.ansi[3])]))
-    for path in paths {
-        let ns = path as NSString
-        let name = ns.lastPathComponent
-        let isDir = isDirectory(path)
-        let icon = isDir ? FileIcon(glyph: "\u{f07b}", color: blue) : fileIcon(name, pal)
-        let url = URL(fileURLWithPath: path, isDirectory: isDir)
-        out.append(NSAttributedString(string: icon.glyph + "  " + name + (isDir ? "/" : ""),
-                                      attributes: [.font: font, .foregroundColor: icon.color,
-                                                   .link: url, .paragraphStyle: rows]))
-        out.append(NSAttributedString(string: "   " + ns.deletingLastPathComponent + "\n",
-                                      attributes: [.font: font,
-                                                   .foregroundColor: fg.withAlphaComponent(listingDimAlpha),
-                                                   .paragraphStyle: rows]))
+    for (i, section) in sections.enumerated() {
+        out.append(NSAttributedString(string: (i == 0 ? "" : "\n") + "  \(section.heading)\n\n",
+                                      attributes: [.font: font, .foregroundColor: section.color]))
+        if section.paths.isEmpty {
+            out.append(NSAttributedString(string: "  (\(section.emptyNote))\n",
+                                          attributes: [.font: font, .foregroundColor: dim]))
+        }
+        for path in section.paths {
+            let ns = path as NSString
+            let name = ns.lastPathComponent
+            let isDir = isDirectory(path)
+            let icon = isDir ? FileIcon(glyph: "\u{f07b}", color: blue) : fileIcon(name, pal)
+            let url = URL(fileURLWithPath: path, isDirectory: isDir)
+            out.append(NSAttributedString(string: icon.glyph + "  " + name + (isDir ? "/" : ""),
+                                          attributes: [.font: font, .foregroundColor: icon.color,
+                                                       .link: url, .paragraphStyle: rows]))
+            out.append(NSAttributedString(string: "   " + ns.deletingLastPathComponent + "\n",
+                                          attributes: [.font: font, .foregroundColor: dim,
+                                                       .paragraphStyle: rows]))
+        }
     }
     return out
 }

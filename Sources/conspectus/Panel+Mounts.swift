@@ -135,7 +135,7 @@ func runAutomount(_ mountPoint: String, launcher: String) -> MountOpResult {
 extension Panel {
     /// ⇧⌘K — show the network mounts in the preview pane. The list appears
     /// at once as "checking…" and fills in when the probes are back. Same
-    /// cover discipline and generation guard as `showSelectedList` (a hover
+    /// cover discipline and generation guard as `showMarkedAndClipboard` (a hover
     /// racing in wins — the list is a peek, not a mode).
     /// Side effects: swaps the visible preview cover, spawns the probes.
     @objc func showMountList() {
