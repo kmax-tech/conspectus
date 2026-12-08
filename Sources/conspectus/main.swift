@@ -285,6 +285,22 @@ let terminalSplitFraction: CGFloat = {
     return CGFloat(min(0.75, max(0.25, f)))
 }()
 
+/// VCS panel height (CONSPECTUS_VCS_PANEL): the share of the window height
+/// the terminal panel opens with when it runs lazycvs, lazygit or the git
+/// update — a full TUI is cramped in the plain-shell height. Default 0.75:
+/// the TUI is the thing being worked in, the panes above only show where
+/// yazi stands. Clamped to 0.25…0.9; the layout additionally keeps
+/// `minPaneAreaHeight` for the panes above. Only the opening height — the
+/// divider stays draggable. Invalid values fail loud.
+let vcsPanelShare: CGFloat = {
+    let raw = ProcessInfo.processInfo.environment["CONSPECTUS_VCS_PANEL"] ?? "0.75"
+    guard let f = Double(raw) else {
+        warn("conspectus: CONSPECTUS_VCS_PANEL must be a fraction like 0.75 (got '\(raw)') — using 0.75")
+        return 0.75
+    }
+    return CGFloat(min(0.9, max(0.25, f)))
+}()
+
 /// The preview pane's share of the window width — the complement of the
 /// terminal share, named because the layout distributes from the preview side
 /// (reserve the preview's width first, split the rest among the terminals).

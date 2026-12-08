@@ -119,7 +119,7 @@ extension Panel {
         lazycvsFollowedDir = isDirectory(path) ? path : (path as NSString).deletingLastPathComponent
         startBottomTerminal(script: "cd \"$1\" && shift && \(lazycvsCommand) \"$@\" && exit; exec zsh -i",
                             args: [dir] + lazycvsArguments(item: path, followFIFO: followFIFO, action: action),
-                            height: outerSplit.frame.height * lazycvsPanelShare)
+                            height: outerSplit.frame.height * vcsPanelShare)
     }
 
     /// Context menu → Open in lazygit: the terminal panel opens running
@@ -134,7 +134,7 @@ extension Panel {
         closeBottomTerminal()
         startBottomTerminal(script: "cd \"$1\" && shift && \(lazygitCommand) \"$@\" && exit; exec zsh -i",
                             args: [root] + lazygitArguments(root: root, item: path),
-                            height: outerSplit.frame.height * lazycvsPanelShare)
+                            height: outerSplit.frame.height * vcsPanelShare)
     }
 
     /// Create the lazycvs follow FIFO and hold its write end. Non-blocking:
@@ -229,7 +229,7 @@ extension Panel {
         closeBottomTerminal()
         dropRemoteCheck(for: root, cacheDir: gitRemoteCacheDir)
         startBottomTerminal(script: gitUpdateScript, args: [root],
-                            height: outerSplit.frame.height * lazycvsPanelShare)
+                            height: outerSplit.frame.height * vcsPanelShare)
     }
 
     /// Forget the cached server check of `key` (a checkout directory or a
