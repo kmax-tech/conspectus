@@ -375,16 +375,20 @@ extension Panel: NSServicesMenuRequestor {
     /// Add the context menu's file operations to the menu bar's File menu,
     /// Finder-style, so they are findable (and searchable via Help) without a
     /// right-click. Deliberately no key equivalents: yazi already has y / x /
-    /// p / a / r / d, and ⌘C / ⌘X / ⌘V stay Edit's. Items act on the item
+    /// p / a / r / d, and ⌘C / ⌘X / ⌘V stay Edit's. The one exception is
+    /// Copy Path on ⌥⌘C — Finder's key for "Copy as Pathname", and as a menu
+    /// key it works from every pane. Items act on the item
     /// under yazi's cursor in the last-used pane at click time (`target(of:)`,
     /// `fileMenuItemTag`); Paste is enabled and titled by `validateMenuItem`.
     /// Side effects: adds items to `menu`.
     func addFileOperationItems(_ menu: NSMenu) {
-        func add(_ title: String, _ action: Selector) {
+        @discardableResult
+        func add(_ title: String, _ action: Selector) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
             item.tag = fileMenuItemTag
             menu.addItem(item)
+            return item
         }
         add("Open", #selector(contextOpen(_:)))
         add("Reveal in Finder", #selector(contextReveal(_:)))
@@ -400,7 +404,9 @@ extension Panel: NSServicesMenuRequestor {
         add("Copy Item", #selector(contextYank(_:)))
         add("Cut Item", #selector(contextCut(_:)))
         add("Paste Items", #selector(contextPaste(_:)))
-        add("Copy Path", #selector(contextCopyPath(_:)))
+        let copyPath = add("Copy Path", #selector(contextCopyPath(_:)))
+        copyPath.keyEquivalent = "c"
+        copyPath.keyEquivalentModifierMask = [.command, .option]
         add("Copy Name", #selector(contextCopyName(_:)))
         menu.addItem(.separator())
         add("Rename…", #selector(contextRename(_:)))
