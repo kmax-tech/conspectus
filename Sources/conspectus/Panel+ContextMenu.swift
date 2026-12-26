@@ -377,7 +377,8 @@ extension Panel: NSServicesMenuRequestor {
     /// right-click. Deliberately no key equivalents: yazi already has y / x /
     /// p / a / r / d, and ⌘C / ⌘X / ⌘V stay Edit's. The one exception is
     /// Copy Path on ⌥⌘C — Finder's key for "Copy as Pathname", and as a menu
-    /// key it works from every pane. Items act on the item
+    /// key it works from every pane; it takes the marked files when there
+    /// are any (`contextCopyPath`). Items act on the item
     /// under yazi's cursor in the last-used pane at click time (`target(of:)`,
     /// `fileMenuItemTag`); Paste is enabled and titled by `validateMenuItem`.
     /// Side effects: adds items to `menu`.
@@ -504,9 +505,22 @@ extension Panel: NSServicesMenuRequestor {
         }
     }
 
+    /// Copy Path: the item's full path as text. From the File menu (⌥⌘C,
+    /// Finder's "Copy as Pathname") the marked files win, one path per
+    /// line, as in Finder: the cursor item's path is written first, then
+    /// yazi is asked for its marked selection and a non-empty answer
+    /// replaces it (the pull `copySmart` uses). A right-click names one
+    /// item, so there it stays that item. Side effects: pasteboard, DDS
+    /// publish.
     @objc func contextCopyPath(_ sender: Any?) {
         guard let t = target(of: sender) else { return }
         copyToClipboard(t.path)
+        guard (sender as? NSMenuItem)?.tag == fileMenuItemTag else { return }
+        selectionConsumer = { [weak self] paths in
+            guard !paths.isEmpty else { return }           // nothing marked: the cursor item stands
+            self?.copyToClipboard(paths.joined(separator: "\n"))
+        }
+        publishToYazi("panesync-selected", body: t.peer)
     }
 
     @objc func contextCopyName(_ sender: Any?) {
