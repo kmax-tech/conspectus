@@ -18,9 +18,11 @@ The entries remain in their existing order so references from code and older not
 
 - [2026-07-29 — PDF note auto-follow vs. "preview follows the editor"](#2026-07-29--pdf-note-auto-follow-vs-preview-follows-the-editor)
 - [2026-07-26 — IDE mode: send files to one nvim instead of spawning editors](#2026-07-26--ide-mode-send-files-to-one-nvim-instead-of-spawning-editors)
+- [2026-12-29 — The editor's cursor line in the preview: kept, not consumed](#2026-12-29--the-editors-cursor-line-in-the-preview-kept-not-consumed)
 
 ### Preview rendering and Quick Look
 
+- [2026-12-29 — Formulas in markdown: TeX sets them, the note keeps one renderer](#2026-12-29--formulas-in-markdown-tex-sets-them-the-note-keeps-one-renderer)
 - [2026-11-12 — Markdown tables: a hyphenated cell collapses the rest of its row](#2026-11-12--markdown-tables-a-hyphenated-cell-collapses-the-rest-of-its-row)
 - [2026-11-06 — The UTF-8 BOM test passed locally and failed in CI: Foundation differs between macOS versions](#2026-11-06--the-utf-8-bom-test-passed-locally-and-failed-in-ci-foundation-differs-between-macos-versions)
 - [2026-11-11 — Startup: measured from outside, yazi looked 2–3× slower than it is](#2026-11-11--startup-measured-from-outside-yazi-looked-23-slower-than-it-is)
@@ -501,3 +503,31 @@ end
 **Solution:** lazycvs is the one home. It got the start option `-action update|force-update` (dry run, list, question, result list), and its force update of a directory now also replaces files with conflict markers. Here `openVCSUpdate` launches `lcvs -action …` through `openLazycvs`; the scripts are gone. What conspectus keeps is reading: the signs in yazi and the line above the preview (`ConspectusCore/CVS.swift`). The git half stays a script: lazygit has no start option for "show what is incoming, then pull".
 
 **Gotcha:** `cvs update -C` does not overwrite a file that already holds conflict markers; it prints `C <file>` again and exits 1, the same status as an unreachable server. lazycvs issue 065 has the output. The backup of such a file is now `<file>.lazycvs-backup`, no longer `.#<file>.replaced`. The dotfiles shell function `cuf` was the third copy; since 2026-12-07 it calls `lcvs -action force-update` too.
+
+## 2026-12-29 — Formulas in markdown: TeX sets them, the note keeps one renderer
+
+**Problem:** A rendered note showed `$…$` as source. The usual answer — MathJax or KaTeX in a web view — would have meant a second markdown renderer beside the native one: typography, measure, themes, text size, print and the rendered↔source toggle would each exist twice. Two smaller problems sit underneath. The markdown parser knows no math and mangles TeX (`$x^*$ and $y^*$` becomes emphasis, `\{` loses its backslash). And a formula must sit on the text's baseline, which needs its depth, not just its size.
+
+**Solution:** Formulas are lifted out *before* parsing (`extractMath`, pandoc's dollar rules) and a private-use token stands in for each; the renderer meets the token inside a text run and puts the formula there. TeX typesets: all formulas a note lacks go into one LaTeX document with the `preview` package (`active,tightpage,lyx`), one tight page per formula, and the log's `Preview: Snippet n height depth width` lines give the baseline. Each page is cached as its own PDF and drawn as an `NSTextAttachment` whose bounds start `depth` below the baseline. One `pdflatex` run takes 0.33 s for 5 formulas and for 40 (TeX Live 2024), so the note is shown at once and the formulas are swapped in by a second render.
+
+**Gotchas:**
+- With `active`, the `preview` package discards everything outside its environments — a `\color` after `\begin{document}` is silently dropped and every formula comes out black. The colour goes inside each environment.
+- Bare in a `preview` environment, a formula is a paragraph: TeX breaks a long one over two lines at the document's text width. Each formula stands in an `\mbox`.
+- A TeX error stands in the log *before* the snippet line of the formula it belongs to, and one broken formula can spoil those after it. So formulas that failed in a shared run are run again alone; only that verdict is cached.
+- TeX's exit status is non-zero as soon as one formula has an error, while the other pages are fine. The log and the PDF are the answer, not the status.
+- A multi-line `$$…$$` collapses into a one-line token, so the parser's line numbers drift from the file's. `MathExtraction.sourceLines` maps them back; the cursor-line anchors depend on it.
+- A table cell that holds only a formula took its line height from the image and sat above its neighbours' baseline. Every cell now starts with a word joiner (U+2060) in the cell font.
+- A fresh `NSTextView` uses TextKit 2, which lays `NSTextTable` out as stacked cells. Touching `layoutManager` before setting text selects TextKit 1 (the preview's own view does; `--render-markdown` must too).
+- The default font encoding (OT1) has no „ — a German `\text{…}` failed with "\quotedblbase unavailable". The document loads T1 with Latin Modern.
+
+## 2026-12-29 — The editor's cursor line in the preview: kept, not consumed
+
+**Problem:** The preview followed *which file* the editor had open, not *where* in it. For LaTeX that made the pane useless while writing: it mirrored the source the editor already showed, and a rebuilt PDF, when shown, came back on page 1.
+
+**Solution:** The editor sends `@EDITOR_LINE:<line>:<source>[<TAB><pdf>]`. A TeX line goes to `synctex view`, whose box is flipped from SyncTeX's top-left origin to PDFKit's bottom-left one (`SyncTeXHit.rect`) and handed to `PDFView.go(to:on:)`; a text line is looked up in anchors the markdown renderer records per block. Unlike the page of a search hit (`pendingPDFPage`), the line is **kept** while the preview shows its target, because the target is re-rendered on every save or rebuild and must come back to the line, not to the top. `update` drops it when another file takes the preview.
+
+**Gotchas:**
+- `synctex view` exits 0 without any record when the PDF has no SyncTeX data or was built from another source; only the missing record says so.
+- Kept and re-applied on *every* render, the line would pull the reader back each time yazi re-hovers the PDF. It is applied for a fresh document or a fresh line only (`editorLineLookedUp`).
+- The PDF must stay on the right while the editor is on its source, or the next focus change puts the source text back. `previewTarget(forEditorFile:)` is the one place that decides this, together with the older rule for a PDF's note.
+- A text line never switches the preview to its file: with "follow the cursor" on, every cursor pause would otherwise replace the PDF a note belongs to.

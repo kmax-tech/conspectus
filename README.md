@@ -20,6 +20,8 @@ Move the cursor in yazi to preview a file; use `j`/`k` to move, `l` to enter a f
 
 In IDE mode, move to `paper.pdf`: its existing `paper.md` opens in the editor while the PDF stays visible. Press **⌘N** to open or create the note explicitly, then save with `:w`. New notes are saved beside the PDF.
 
+Notes are shown typeset, formulas (`$…$`, `$$…$$`) included when a TeX distribution is installed. With a small editor helper the preview also follows your cursor line, in a note and in the PDF of a LaTeX file ([IDE and PDF notes](docs/ide-notes.md#optional-editor-integration)).
+
 **⌘N keeps a note open** while you browse other PDFs (press again to unpin it). **⌘P holds the preview** on one file. **⌥← / ⌥→** move keyboard focus between panes; **⌘J** opens a terminal.
 
 ## Where to go next
