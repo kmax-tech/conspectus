@@ -294,12 +294,8 @@ extension Panel {
     /// in the shortcut bar. Preview and nvim are untouched. Side effects:
     /// resets the pending set and deadline, sends the first attempt.
     func requestYaziRetheme() {
-        yaziRethemePending = ["L"]
-        if term2 != nil { yaziRethemePending.insert("R") }
-        yaziRethemeDeadline = Date().addingTimeInterval(yaziRethemeTimeout)
-        yaziRethemeRefusals = [:]
-        yaziRethemeNote = nil
-        logEvent("yazi theme reload requested for \(yaziRethemePending.sorted())")
+        yaziRetheme.request(peers: term2 != nil ? ["L", "R"] : ["L"], now: Date())
+        logEvent("yazi theme reload requested for \(yaziRetheme.pending.sorted())")
         attemptYaziRetheme(firstAttempt: true)
     }
 
@@ -314,22 +310,18 @@ extension Panel {
     func attemptYaziRetheme(firstAttempt: Bool) {
         yaziRethemeRetry?.cancel()
         yaziRethemeRetry = nil
-        if term2 == nil { yaziRethemePending.remove("R") }   // split closed meanwhile
-        guard !yaziRethemePending.isEmpty else { styleHintBar(); return }
-        if Date() >= yaziRethemeDeadline {
-            yaziRethemeNote = "theme changed — ⌘R re-themes yazi when you are ready"
-            warn("conspectus: yazi theme reload gave up after \(Int(yaziRethemeTimeout / 60)) min "
-                 + "(pane(s) \(yaziRethemePending.sorted()) stayed busy) — press ⌘R when idle")
-            yaziRethemePending = []
-            styleHintBar()
-            return
+        switch yaziRetheme.attempt(now: Date(), secondPaneOpen: term2 != nil) {
+        case .done:
+            break
+        case .gaveUp(let busy):
+            warn("conspectus: yazi theme reload gave up after \(Int(YaziRetheme.timeout / 60)) min "
+                 + "(pane(s) \(busy) stayed busy) — press ⌘R when idle")
+        case .ask(let target):
+            publishToYazi("panesync-restart", body: "\(target) \(firstAttempt ? "ask" : "quiet")")
+            let retry = DispatchWorkItem { [weak self] in self?.attemptYaziRetheme(firstAttempt: false) }
+            yaziRethemeRetry = retry
+            DispatchQueue.main.asyncAfter(deadline: .now() + YaziRetheme.retryInterval, execute: retry)
         }
-        yaziRestartArmedUntil = Date().addingTimeInterval(4)   // idle quits arrive well within this
-        let target = yaziRethemePending.count == 2 ? "*" : yaziRethemePending.first!
-        publishToYazi("panesync-restart", body: "\(target) \(firstAttempt ? "ask" : "quiet")")
-        let retry = DispatchWorkItem { [weak self] in self?.attemptYaziRetheme(firstAttempt: false) }
-        yaziRethemeRetry = retry
-        DispatchQueue.main.asyncAfter(deadline: .now() + yaziRethemeRetryInterval, execute: retry)
         styleHintBar()
     }
 
@@ -340,20 +332,16 @@ extension Panel {
     /// answer from a pane that is not pending is a protocol slip — warned,
     /// not acted on. Side effects: pending set, bar re-render, stderr.
     func yaziRethemeRefused(_ body: String) {
-        let parts = body.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2, yaziRethemePending.contains(parts[0]) else {
+        switch yaziRetheme.refused(body) {
+        case .unexpected:
             warn("conspectus: unexpected @RESTART_REFUSED '\(body)' — ignored")
             return
-        }
-        let (peer, reason) = (parts[0], parts[1])
-        if reason == rethemeRefusalError {
-            yaziRethemePending.remove(peer)
-            yaziRethemeNote = "theme reload failed — plugin could not read yazi's state; ⌘R to retry"
+        case .final(let peer):
             warn("conspectus: yazi pane \(peer) refused the theme reload: cannot read task/selection state")
-        } else {
-            yaziRethemeRefusals[peer] = reason
+            logEvent("yazi theme reload refused by \(peer): \(rethemeRefusalError)")
+        case .waiting(let peer, let reason):
+            logEvent("yazi theme reload refused by \(peer): \(reason)")
         }
-        logEvent("yazi theme reload refused by \(peer): \(reason)")
         styleHintBar()
     }
 
@@ -383,12 +371,9 @@ extension Panel {
                rememberCwd: left, startIn: dir)
         window.makeFirstResponder(fresh)
         // This pane is re-themed; the last one to go ends the retries.
-        yaziRethemePending.remove(left ? "L" : "R")
-        yaziRethemeRefusals[left ? "L" : "R"] = nil
-        if yaziRethemePending.isEmpty {
+        if yaziRetheme.relaunched(left ? "L" : "R") {
             yaziRethemeRetry?.cancel()
             yaziRethemeRetry = nil
-            yaziRethemeNote = nil
         }
         // A fresh yazi starts with an empty yank buffer — drop the bar's copy
         // of the old one. If the session plugin restores the buffer, its yank
@@ -400,7 +385,7 @@ extension Panel {
     // MARK: LocalProcessTerminalViewDelegate
     func processTerminated(source: TerminalView, exitCode: Int32?) {
         DispatchQueue.main.async {
-            let restarting = Date() < self.yaziRestartArmedUntil
+            let restarting = self.yaziRetheme.isRestartArmed(now: Date())
             if source === self.term {
                 if restarting { self.relaunchYaziPane(left: true); return }
                 unlink(fifoPath); unlink(nvimSocketPath); unlink(lazycvsFollowPath)   // clean up all channels

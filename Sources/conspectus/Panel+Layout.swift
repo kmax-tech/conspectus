@@ -250,12 +250,8 @@ extension Panel {
         let keyColor = nsColor(pal.ansi[3])                          // yellow accent
         let labelColor = nsColor(pal.fg).withAlphaComponent(0.8)
         let s = NSMutableAttributedString()
-        if let note = yaziRethemeNote {
-            s.append(NSAttributedString(string: "🎨 " + note,
-                                        attributes: [.font: font, .foregroundColor: keyColor]))
-        } else if !yaziRethemePending.isEmpty {
-            let waiting = rethemeWaitSummary(pending: yaziRethemePending, refusals: yaziRethemeRefusals)
-            s.append(NSAttributedString(string: "🎨 " + waiting,
+        if let retheme = yaziRetheme.barText {
+            s.append(NSAttributedString(string: "🎨 " + retheme,
                                         attributes: [.font: font, .foregroundColor: keyColor]))
         } else if let yank = yankState, let summary = yankHintSummary(yank) {
             let modeColor = nsColor(pal.ansi[yank.isCut ? 1 : 2])
