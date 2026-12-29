@@ -330,11 +330,23 @@ extension Panel {
         styleVCSBar()
     }
 
+    /// Put the preview on `path` — the one way in for a yazi hover, the
+    /// editor's file, a refresh, a theme change and re-attaching the pane.
+    /// Ends early, leaving the preview as it is, when
+    /// 1. the preview is pinned to another path;
+    /// 2. `path` lies under a skip dir (a note shows instead, a folder still
+    ///    lists; no filesystem call on this thread);
+    /// 3. `path` does not exist (any more);
+    /// 4. the preview pane is closed — `previewPath` is still set, and
+    ///    re-attaching shows it.
+    /// A folder lists at once; a file is requested after the debounce.
+    /// Called on the FIFO reader thread (hovers) and on main (everything
+    /// else). Side effects: `previewPath`, a new preview generation.
     func update(_ path: String) {
         // Pinned: ignore a hover onto a different file — the preview stays on the
         // pinned one. Same-path re-renders (attach, palette change) still pass,
         // and the mtime watch keeps refreshing the pinned file on save/rebuild.
-        if previewPinned, let p = lastPath, path != p { return }
+        if previewPinned, let p = previewPath, path != p { return }
         // Location off-switch (CONSPECTUS_PREVIEW_SKIP_DIRS / ⇧⌘P): under
         // these dirs no filesystem call may run here (FIFO reader thread —
         // even the fileExists below can block for minutes on a stalled
@@ -342,7 +354,7 @@ extension Panel {
         // the main thread. The note shows immediately with zero I/O; the only
         // filesystem touch is the dir probe below, confined to its own queue.
         if pathIsUnder(path, anyOf: skipDirs) {
-            lastPath = path
+            previewPath = path
             let gen = bumpListingGeneration()
             DispatchQueue.main.async {
                 guard self.isCurrentListing(gen), self.previewAttached else { return }
@@ -377,12 +389,12 @@ extension Panel {
         // rather than flashing an error for a transient race.
         guard FileManager.default.fileExists(atPath: path, isDirectory: &d) else { return }
         let dir = d.boolValue
-        lastPath = path
+        previewPath = path
         let gen = bumpListingGeneration()   // any hover cancels in-flight folder loads
         DispatchQueue.main.async {
             // Preview detached: rightContainer is out of the window and its
             // QLPreviewView has auto-closed. Touching it would abort the app
-            // (QuickLook assertion), so skip the view work — lastPath keeps
+            // (QuickLook assertion), so skip the view work — previewPath keeps
             // tracking, and attachPreview restores the preview from it.
             if !self.previewAttached { return }
             // A page request belongs to ONE file: a hover elsewhere drops it,
@@ -528,7 +540,7 @@ extension Panel {
     /// a same-path change actually shows. Goes through `update` so the debounce
     /// and generation cancellation still apply.
     func refreshCurrentPreview() {
-        guard previewAttached, let path = lastPath else { return }
+        guard previewAttached, let path = previewPath else { return }
         lastTextPath = nil                                             // text/markdown dedup
         pdfLoadedMtime = nil                                           // pdf dedup (url + mtime)
         update(path)
@@ -794,7 +806,7 @@ extension Panel {
             logEvent("preview unpinned")
         } else {
             var isDir: ObjCBool = false
-            guard let p = lastPath,
+            guard let p = previewPath,
                   FileManager.default.fileExists(atPath: p, isDirectory: &isDir),
                   !isDir.boolValue else {
                 warn("conspectus: nothing to pin — hover a file first")
@@ -825,7 +837,7 @@ extension Panel {
     /// user's explicit call. Triggered by ⇧⌘P. Side effects: mutates
     /// `skipDirsStore` (under the lock), re-renders the current preview.
     @objc func togglePreviewSkipHere() {
-        guard let hovered = lastPath else {
+        guard let hovered = hoveredPath else {
             warn("conspectus: nothing hovered yet — no folder to toggle")
             NSSound.beep()
             return

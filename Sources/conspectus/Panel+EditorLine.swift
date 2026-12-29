@@ -41,8 +41,8 @@ extension Panel {
             NSSound.beep()
             return
         }
-        if previewPinned, lastPath != pdf {
-            warn("conspectus: the preview is pinned to \(lastPath ?? "another file") — "
+        if previewPinned, previewPath != pdf {
+            warn("conspectus: the preview is pinned to \(previewPath ?? "another file") — "
                  + "not showing \(pdf) (⌘P unpins)")
             return
         }

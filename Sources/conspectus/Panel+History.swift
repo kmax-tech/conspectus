@@ -57,7 +57,7 @@ extension Panel {
     /// directory before the first hover.
     ///
     /// Side effects: activates Finder.
-    @objc func revealInFinder() { revealPathInFinder(lastPath ?? currentYaziDir()) }
+    @objc func revealInFinder() { revealPathInFinder(previewPath ?? currentYaziDir()) }
 
     /// Reveal/open one path in Finder (⌥⌘R on the hovered item, the context
     /// menu on the clicked one). Side effects: activates Finder, stderr.

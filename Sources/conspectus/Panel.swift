@@ -121,7 +121,21 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// (no second copy to drift). The only control in the panel that takes the
     /// keyboard — see `buildCheatSheet`.
     var cheatSearch: NSSearchField?
-    var lastPath: String?
+    /// The entry under yazi's cursor: the last path a yazi pane reported
+    /// (either pane; the newest report wins). What a command on "the file"
+    /// acts on — File menu, copy, the folder being browsed
+    /// (`currentYaziDir`). Set for every hover, also one the preview does
+    /// not take (pinned, path already gone). nil before the first hover.
+    /// Main thread only.
+    var hoveredPath: String?
+    /// The file or folder the preview is on, or would be on while the pane
+    /// is closed (⌘E): the last path `update` accepted. Not the same as
+    /// `hoveredPath` — pinned (⌘P) it stays on the pinned file, and while
+    /// the editor pane has the focus it follows the editor's file. What
+    /// "the previewed file" commands act on: pin, refresh, print, reveal in
+    /// Finder, a right-click in the preview. Set before the render lands.
+    /// Written on the FIFO reader thread and on main (`update` runs on both).
+    var previewPath: String?
     /// Session-live copy of CONSPECTUS_PREVIEW_SKIP_DIRS — ⇧⌘P toggles the
     /// folder being browsed (and thereby its whole subtree) in and out at
     /// runtime; the env var stays the persistent seed. Guarded by
@@ -137,8 +151,8 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// cheaply; stale generations die on return. Never probe on the FIFO
     /// reader thread or on main.
     let skipProbeQueue = DispatchQueue(label: "conspectus.skip-probe", qos: .utility)
-    /// Preview pinned to `lastPath`: hover events are ignored (update() drops a
-    /// different path) so the preview stays on the file being edited while the
+    /// Preview pinned to `previewPath`: other paths are ignored (update() drops a
+    /// different path; `hoveredPath` keeps following yazi) so the preview stays on the file being edited while the
     /// yazi pane(s) navigate elsewhere. Toggled by ⌘P / the @TOGGLE_PIN sentinel.
     var previewPinned = false
     /// Path currently shown in the native text preview — dedup for showTextPreview.

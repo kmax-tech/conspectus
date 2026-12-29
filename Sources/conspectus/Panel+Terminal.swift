@@ -86,11 +86,11 @@ extension Panel {
     @objc func closeTerminalPanel() { closeBottomTerminal() }
 
     /// The directory currently visited in the active yazi pane, derived from
-    /// the last hovered path — hover events always come from the listing of
-    /// the directory containing them. Falls back to the start dir before the
-    /// first hover.
+    /// the entry under its cursor (`hoveredPath`) — hover events always come
+    /// from the listing of the directory containing them. Falls back to the
+    /// start dir before the first hover.
     func currentYaziDir() -> String {
-        guard let p = lastPath else { return startPath }
+        guard let p = hoveredPath else { return startPath }
         return (p as NSString).deletingLastPathComponent
     }
 

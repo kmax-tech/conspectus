@@ -77,7 +77,7 @@ extension Panel: NSServicesMenuRequestor {
             requestYaziContextMenu(peer: "L", in: t1, event: event); return true
         }
         if previewAttached, hit === rightContainer || hit.isDescendant(of: rightContainer) {
-            let path = listingRowPath(at: event.locationInWindow) ?? lastPath ?? currentYaziDir()
+            let path = listingRowPath(at: event.locationInWindow) ?? previewPath ?? currentYaziDir()
             showContextMenu(for: path, peer: paneUnder(nil), at: event.locationInWindow)
             return true
         }
@@ -116,16 +116,17 @@ extension Panel: NSServicesMenuRequestor {
         let fallback = DispatchWorkItem { [weak self] in
             guard let self = self, let pending = self.pendingContextMenu else { return }
             self.pendingContextMenu = nil
-            self.showContextMenu(for: self.lastPath ?? self.currentYaziDir(), peer: pending.peer, at: pending.locationInWindow)
+            self.showContextMenu(for: self.hoveredPath ?? self.currentYaziDir(), peer: pending.peer, at: pending.locationInWindow)
         }
         pendingContextMenu = PendingContextMenu(peer: peer, locationInWindow: loc, fallback: fallback)
         DispatchQueue.main.asyncAfter(deadline: .now() + contextMenuHoverWait, execute: fallback)
     }
 
-    /// FIFO hover (main thread): a pending yazi-pane right-click opens its
-    /// menu for exactly the row yazi now reports. Side effects: cancels the
-    /// fallback, shows the menu.
+    /// FIFO hover (main thread): yazi's cursor is on `path`. A pending
+    /// yazi-pane right-click opens its menu for exactly that row.
+    /// Side effects: `hoveredPath`; cancels the fallback, shows the menu.
     func hoverArrived(_ path: String) {
+        hoveredPath = path
         guard let pending = pendingContextMenu else { return }
         pending.fallback.cancel()
         pendingContextMenu = nil
@@ -414,12 +415,13 @@ extension Panel: NSServicesMenuRequestor {
         add("Move to Trash", #selector(contextTrash(_:)))
     }
 
-    /// What a File menu item acts on: the item under yazi's cursor (the last
-    /// hover) in the last-used yazi pane, or the folder yazi is in when
-    /// nothing was hovered yet — the same fallback as a right-click on the
-    /// preview.
+    /// What a File menu item acts on: the item under yazi's cursor
+    /// (`hoveredPath`) in the last-used yazi pane, or the start folder when
+    /// nothing was hovered yet. Not the previewed file: with the preview
+    /// pinned or following the editor, that is another file than the one the
+    /// cursor is on.
     func cursorTarget() -> ContextTarget {
-        ContextTarget(path: lastPath ?? currentYaziDir(), peer: paneUnder(nil), app: nil)
+        ContextTarget(path: hoveredPath ?? currentYaziDir(), peer: paneUnder(nil), app: nil)
     }
 
     /// File → Alfred Actions for Enclosing Folder…: Alfred's panel for the
@@ -458,7 +460,7 @@ extension Panel: NSServicesMenuRequestor {
     @objc func copySmart(_ sender: Any?) {
         if let t = window.firstResponder as? LocalProcessTerminalView, t === term || t === term2 {
             if t.selectionActive { t.copy(sender ?? self); return }
-            copyFilesToPasteboard([lastPath ?? currentYaziDir()])
+            copyFilesToPasteboard([hoveredPath ?? currentYaziDir()])
             selectionConsumer = { [weak self] paths in
                 guard !paths.isEmpty else { return }       // nothing marked: the hovered file stands
                 self?.copyFilesToPasteboard(paths)

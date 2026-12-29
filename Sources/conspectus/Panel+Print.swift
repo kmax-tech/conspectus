@@ -18,8 +18,8 @@ extension Panel {
     /// panel (printer, copies, page range, duplex, "Save as PDF" — the user
     /// asked for the dialog, so nothing is ever sent to a printer unprompted).
     ///
-    /// The subject is `lastPath` — the hovered file, or the pinned one while the
-    /// preview is pinned (⌘P). It is tracked even with the preview pane closed
+    /// The subject is `previewPath` — the file the preview is on: the hovered
+    /// one, the pinned one (⌘P), or the editor's while it has the focus. It is tracked even with the preview pane closed
     /// (⌘E), so printing works in `split` mode too. Folders, and types with no
     /// native renderer, refuse loudly instead of printing something wrong.
     ///
@@ -28,7 +28,7 @@ extension Panel {
     /// Finder), the other "act on the previewed file" command.
     /// Side effects: runs a print operation as a sheet on the window.
     @objc func printPreviewFile() {
-        guard let path = lastPath else {
+        guard let path = previewPath else {
             refusePrint("Nothing is previewed yet — hover a file first.")
             return
         }
