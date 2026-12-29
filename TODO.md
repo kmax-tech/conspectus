@@ -11,7 +11,20 @@
 ## Notiert, nicht geplant
 
 - **Aus der Verhaltensprüfung vom 2026-12-29, schon vorher so und nicht behoben:** (a) Text A → B → A innerhalb von rund 120 ms kann A veraltet lassen, weil die Sperre gegen doppeltes Rendern (`lastTextPath`) die abgebrochene Anforderung für erledigt hält; (b) eine zu große Datei bekommt den VCS-Streifen über ihrem Hinweis; (c) ein Rechtsklick unter die Zeilen der ⌘L-Seite oder der Laufwerksliste meint die zuvor gezeigte Datei; (d) ⌘P direkt nach einem Hover kann piepen, solange die Existenzprüfung läuft. Auslöser: wenn eines davon im Alltag auffällt.
-- **Audit 2026-12-29: Aufbau, doppelte Heimaten, Drift, Swift 6** (Register: `docs/audits/2026-12-29-structure/README.md`, Stand Commit `4986950`). Abgearbeitet nach dem Bauplan `PLAN-aufbau-nach-audit.md`: dort steht, was erledigt ist und was im Fenster noch geprüft werden muss. Offen außerhalb des Plans, aus dem Bericht über doppelte Heimaten (`docs/audits/2026-12-29-structure/reader-homes.md`): Menü und Spickzettel hält kein Test zusammen; der Launcher schreibt `~/.cache/conspectus` fünfmal aus; Mount-Probe in Swift (3 s, `ls -f`) und im Launcher (5 s, `ls`) weichen ab; „ist das ein CVS-Checkout?“ fragt mal `CVS/Root`, mal `CVS/Entries`; `-3` für triple geht nur am Launcher vorbei. Auslöser: wenn eines davon stört.
+- **Audit 2026-12-29: Aufbau, doppelte Heimaten, Drift, Swift 6 — im Fenster prüfen** (Register: `docs/audits/2026-12-29-structure/README.md`; abgearbeitet in den Commits `82abf13` bis `1746f83`, jeder mit `swift build` ohne Warnung und grünen Tests; der Bauplan dazu ist gelöscht, git hält ihn). Im echten Fenster hat noch niemand nachgesehen; die Sitzungen starten kein Fenster, weil es den Fokus nimmt:
+  - (a) Vorschau anheften (⌘P), in yazi auf eine andere Datei gehen, File ▸ Rename: trifft die Datei unter dem Cursor.
+  - (b) Datei mit VCS-Streifen zeigen, dann ⌘L und ⇧⌘K: der Streifen ist weg.
+  - (c) Eine Datei, die Quick Look zeigt (z. B. `.docx`), auf der Platte ändern: die Vorschau lädt nach.
+  - (d) `M` auf einer Markdown-Datei schaltet weiter um.
+  - (e) Zügig durch einen Ordner mit PDFs, Bildern und Text blättern: jede Vorschau erscheint, keine bleibt hängen.
+  - (f) Auf einen kaputten Symlink gehen: die vorige Vorschau bleibt stehen.
+  - (g) Hell/dunkel umschalten: die Vorschau färbt um.
+  - (h) SwiftTerm 1.21: im yazi-Bereich tippen, Text markieren und kopieren, schnell mit dem Mausrad scrollen; das Terminal zeichnet weiter.
+  - (i) Prozessstart und Formeln: Notiz an nvim senden (ide-Modus), Laufwerk aus- und einhängen (⇧⌘K), eine Note mit breiter Formel drucken (bleibt auf dem Papier), VCS-Streifen in einem CVS- und einem git-Ordner.
+  - (j) PDF mit Begleitnotiz zeigen, dann einen Ordner: der Notiz-Knopf gehört nicht mehr zum PDF; mit ⌥→ in jede der vier Vorschauen und mit h zurück.
+  - (k) Hell/dunkel umschalten, während in yazi etwas markiert ist: die Leiste sagt „waits for the selection to clear“, nach dem Aufheben startet die Pane im neuen Farbschema; ⌘R tut dasselbe sofort. Im ide-Modus durch PDFs mit Notizen blättern: die Notiz folgt im Editor, alte Notiz-Puffer schließen sich.
+
+  Offen außerhalb dieser Arbeit, aus dem Bericht über doppelte Heimaten (`docs/audits/2026-12-29-structure/reader-homes.md`): Menü und Spickzettel hält kein Test zusammen; der Launcher schreibt `~/.cache/conspectus` fünfmal aus; die Laufwerksprüfung wartet in Swift 3 s (`ls -f`), im Launcher 5 s (`ls`); „ist das ein CVS-Checkout?“ fragt mal `CVS/Root`, mal `CVS/Entries`; `-3` für triple geht nur am Launcher vorbei. Weitere geschlossene Feldgruppen in `Panel` (99 Felder): lazycvs-Folgen, Kontextmenü, Elternspalte, PDF-Leiste, Spickzettel — jeweils nur eine Datei, ein eigener Typ brächte dort wenig. Auslöser: wenn eines davon stört.
 - **Cursorzeile in der Vorschau und Formeln im Markdown: im Fenster ausprobieren** (2026-12-29, NOTES 2026-12-29, zwei Einträge). Gebaut und ohne Fenster geprüft: die Kernlogik hat Tests, die Umrechnung SyncTeX → PDFKit ist an einem zweiseitigen PDF geprüft, das Formelbild über `conspectus --render-markdown` hell und dunkel und an 28 Notes aus `~/work` (748 von 758 Formeln gesetzt). Im Fenster hat noch niemand gesehen: (a) `,ls` in einer `.tex`-Datei → PDF rechts auf der Seite der Zeile, Zeile gelb; (b) nach `,ll` bleibt das PDF auf der Seite; (c) `,mj` / `,mJ` in einer Note → gerenderte Note rollt zum Absatz und blinkt; (d) Note mit Formeln öffnen → erst Quelltext, nach etwa einer Drittelsekunde gesetzt, ohne Sprung; (e) Tooltip auf einer abgelehnten Formel; (f) Theme-Wechsel hell ↔ dunkel färbt die Formeln um; (g) Drucken einer Note mit Formeln.
 - **SwiftTerm 2.0** (2026-12-29). conspectus steht auf 1.21.0; `Package.swift` sperrt 1.99.x, die Vorschau auf 2.0 mit API-Bruch. Beim Sprung: `getTerminal()` durch `withTerminal { … }` ersetzen (`Sources/conspectus/Panel+Terminal.swift:65`), Sprachmodus 6 und `swift-tools-version` prüfen, die Repaint-Versicherung gegen das Einfrieren beim Mausrad neu testen (NOTES 2026-07-24). Auslöser: SwiftTerm 2.0.0 erscheint als Release.
 - **Rückweg: Klick im PDF → Zeile im Editor** (2026-12-29). Die Vorschau folgt der Cursorzeile, der Editor aber nicht einem Klick ins PDF. Bausteine liegen bereit: `synctex edit -o page:x:y:pdf` für die Stelle, der RPC-Socket des mittleren nvim (`runNvimExpr`) für den Sprung. Auslöser: wenn beim Korrekturlesen im PDF das Suchen der Quellzeile stört.
@@ -57,5 +70,6 @@
   - Kleinere Klarheit: `yankChanged("copy:")` als Reset
     (Panel+Terminal.swift), `resolveStart(home: currentYaziDir())` als
     Fallback-Zweckentfremdung (Panel+Terminal.swift).
-  - Panel hält 108 Felder in 15 Dateien; das Herausziehen geschlossener
-    Feldgruppen ist Schritt 8 des Bauplans `PLAN-aufbau-nach-audit.md`.
+  - Panel hält 99 Felder in 15 Dateien; Farbwechsel und Notiz-Folgen sind
+    eigene Typen im Kern (2026-12-29), die übrigen Gruppen siehe den
+    Audit-Eintrag oben.
