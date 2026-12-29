@@ -407,6 +407,8 @@ end
 
 **Gotcha:** the compiler does not warn — a global in main.swift is `static`-like storage read through an unchecked pointer, so the symptom is a null dereference at a random-looking place, not an error message. The `--cvs-remote` block only worked because its constants happen to sit above it. Rule of thumb: constants for headless CLI blocks go into the constants section at the top; functions can live anywhere.
 
+**Since 2026-12-29:** the windowless commands are functions in `Headless.swift`, started by one call, `runHeadlessCommandIfAsked()`, in main.swift. A main.swift global they read must stand above that call (`cacheDir` was moved up for it). Their own constants (`VCSCommands.swift`, `MathTypeset.swift`) sit in other files, where Swift initializes a global on first use, so their order no longer matters.
+
 ## 2026-11-04 — sshfs under macFUSE 5 never returns
 
 **Problem:** `sshfs host:/ mnt` (sshfs 2.x, macFUSE 5.3) mounts fine but then prints `fuse: daemonize requested after mount started; continuing in foreground` and blocks — a launcher that runs it and then starts the app hangs before the app ever opens.

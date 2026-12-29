@@ -564,13 +564,9 @@ import ConspectusShield
                         let out = (cacheDir as NSString)
                             .appendingPathComponent("freeze-\(Int(Date().timeIntervalSince1970)).txt")
                         warn("conspectus: main thread stalled >2s — sampling to \(out)")
-                        let p = Process()
-                        p.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-                        p.arguments = ["\(getpid())", "3", "-file", out]
                         // Deliberate try?: diagnostics must never crash the app;
                         // a failed sample still leaves the stall warning above.
-                        try? p.run()
-                        p.waitUntilExit()
+                        _ = try? runProcess("/usr/bin/sample", ["\(getpid())", "3", "-file", out], timeout: nil)
                     }
                     sem.wait()   // consume the late signal once main recovers
                 }

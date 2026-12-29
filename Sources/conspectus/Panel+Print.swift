@@ -136,11 +136,11 @@ extension Panel {
             // Formulas are set in the print palette's text colour, which the
             // screen's dark theme has not asked for yet — set them now. A
             // print waits the third of a second; paper showing source would
-            // be worse.
-            let rendered = MarkdownRenderer(palette: latte, math: mathTypesetter).render(text)
-            guard !rendered.pending.isEmpty, let math = mathTypesetter else { return rendered.text }
-            math.typeset(rendered.pending, colorHex: latte.fg)
-            return MarkdownRenderer(palette: latte, math: math).render(text).text
+            // be worse. A formula wider than the paper's text line shrinks
+            // to it: the page column minus the text container's padding.
+            let column = contentSize(printInfo()).width - 2 * NSTextContainer().lineFragmentPadding
+            return MarkdownTypesetting(palette: latte, math: mathTypesetter, columnWidth: column)
+                .renderWithFormulas(text).text
         }
         return NSAttributedString(string: text, attributes: [
             .font: terminalFont(size: 10),      // ~78 columns at 0.75in margins

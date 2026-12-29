@@ -234,19 +234,12 @@ extension Panel {
     /// Side effects: spawns a login shell; calls `then` on main.
     func resolveOnLoginPath(_ lookups: [LoginPathLookup]) {
         DispatchQueue.global(qos: .utility).async {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/bin/zsh")
             // One output line per command, in order; a missing command
             // leaves its line empty (`command -v` prints nothing and fails).
             let script = lookups.map { "command -v \($0.cmd) || echo" }.joined(separator: "; ")
-            p.arguments = ["-lc", script]
-            let out = Pipe()
-            p.standardOutput = out
             do {
-                try p.run()
-                let data = out.fileHandleForReading.readDataToEndOfFile()
-                p.waitUntilExit()
-                let lines = (String(data: data, encoding: .utf8) ?? "")
+                let r = try runProcess("/bin/zsh", ["-lc", script], timeout: nil)
+                let lines = r.stdout
                     .split(separator: "\n", omittingEmptySubsequences: false)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                 for (i, lookup) in lookups.enumerated() {
@@ -727,22 +720,22 @@ extension Panel {
             ? NSRect(x: 0, y: 0, width: textPane.bounds.width, height: textPane.bounds.height - chromeBarHeight)
             : textPane.bounds
         let renderMd = markdownRender && isMd
-        let math = mathTypesetter
         // Widest a formula may be drawn: the text column, i.e. the measure
         // cap or, in a narrower pane, the pane minus the view's padding.
         let paneColumn = textScroll.contentSize.width - 2 * textView.textContainerInset.width
         let column = mdMeasurePoints() > 0 ? min(mdMeasurePoints(), paneColumn) : paneColumn
+        let typesetting = MarkdownTypesetting(palette: pal, math: mathTypesetter, columnWidth: column)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let attr: NSAttributedString
             var anchors: [LineAnchor]? = nil
-            var pending: [MathFormula] = []
+            var note: (text: String, first: RenderedMarkdown)? = nil
             if renderMd, let text = readTextLeniently(path) {
                 logEvent("textPreview via markdown-render \(path)")
-                let rendered = MarkdownRenderer(palette: pal, math: math, columnWidth: column).render(text)
+                let rendered = typesetting.render(text)
                 attr = rendered.text
                 anchors = rendered.anchors
-                pending = rendered.pending
+                note = (text, rendered)
             } else if let bat = bat, let text = readTextLeniently(path),
                       let ansi = self.runBat(bat, theme: theme, path: path, text: text) {
                 logEvent("textPreview via bat (source) \(path)")
@@ -768,10 +761,9 @@ extension Panel {
             // reported one for this note, otherwise where the view was
             // (`showRenderedText`). The first render is not held back
             // for this: the text is readable at once.
-            guard !pending.isEmpty, let math = math, let text = readTextLeniently(path) else { return }
-            math.typeset(pending, colorHex: pal.fg)
-            guard self.isCurrentPreview(gen) else { return }
-            let rendered = MarkdownRenderer(palette: pal, math: math, columnWidth: column).render(text)
+            guard let note = note,
+                  let rendered = typesetting.settingFormulas(of: note.first, in: note.text),
+                  self.isCurrentPreview(gen) else { return }
             let second = Handover(rendered.text), secondAnchors = rendered.anchors
             DispatchQueue.main.async {
                 guard self.isCurrentPreview(gen), self.cover == .text else { return }
@@ -894,38 +886,13 @@ extension Panel {
     /// `--style=plain` = no line numbers/decorations; `--wrap=never` lets the
     /// NSTextView do the wrapping. Off the main thread.
     nonisolated private func runBat(_ bat: String, theme: String, path: String, text: String) -> String? {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: bat)
-        p.arguments = ["--color=always", "--style=plain", "--paging=never",
-                       "--wrap=never", "--theme=\(theme)", "--file-name=\(path)", "-"]
-        let inp = Pipe()
-        let out = Pipe()
-        p.standardInput = inp
-        p.standardOutput = out
-        p.standardError = Pipe()   // swallow bat's stderr
+        let args = ["--color=always", "--style=plain", "--paging=never",
+                    "--wrap=never", "--theme=\(theme)", "--file-name=\(path)", "-"]
         do {
-            try p.run()
-            // Feed stdin from a second thread: a large file would fill both
-            // pipe buffers and deadlock if we wrote it all before reading.
-            // F_SETNOSIGPIPE: if bat dies early, the write fails with EPIPE
-            // instead of SIGPIPE killing the whole app.
-            let writer = inp.fileHandleForWriting
-            _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    try writer.write(contentsOf: Data(text.utf8))
-                    try writer.close()
-                } catch {
-                    // bat's own exit status decides the fallback; just note it.
-                    logEvent("runBat stdin write failed for \(path): \(error)")
-                }
-            }
-            let data = out.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
-            guard p.terminationStatus == 0 else { return nil }
-            return String(data: data, encoding: .utf8)
+            let r = try runProcess(bat, args, input: Data(text.utf8), timeout: nil)
+            return r.status == 0 ? r.stdout : nil
         } catch {
-            return nil
+            return nil   // deliberate: the caller falls back to plain text
         }
     }
 
@@ -1055,7 +1022,7 @@ extension Panel {
             var statuses = cvs?.statuses
             if statuses != nil, let ttl = cvsRemoteTTL,
                let remote = readCVSRemoteCache(for: path, cacheDir: cvsRemoteCacheDir),
-               remote.isFresh(now: Date(), ttl: ttl, errorTTL: cvsRemoteErrorTTL) {
+               remote.isFresh(now: Date(), ttl: ttl, errorTTL: remoteErrorTTL) {
                 for name in remote.needsUpdate { statuses?[name] = .needsUpdate }
             }
             let listing = Handover(renderListing(contents, in: path, cvs: statuses, palette: pal))

@@ -158,8 +158,9 @@ extension Panel {
         let mark = markPinned ? "execute('let b:conspectus_pinned = 1 | redrawtabline')" : "''"
         let expr = "[execute('drop ' . fnameescape(\(vimQuote(path)))), \(sweep), \(cmds), \(mark), expand('%:p')][4]"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let (status, answer, errOut) = runNvimExpr(nvim, expr)
-            let delivered = status == 0 && answer == path
+            let reply = runNvimExpr(nvim, expr)
+            let (answer, errOut, timedOut) = (reply.out, reply.err, reply.timedOut)
+            let delivered = reply.status == 0 && answer == path
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 if delivered {
@@ -167,6 +168,10 @@ extension Panel {
                              + (stale.isEmpty ? "" : " (sweep over \(stale.count) stale)"))
                     if focus, self.editorTerm === editor { self.window.makeFirstResponder(editor) }
                     if !stale.isEmpty { self.reportSweepSurvivors(stale, nvim: nvim) }
+                } else if timedOut {
+                    // nvim is alive but busy: a retry would queue a second
+                    // `drop` behind the first, which nvim may still run.
+                    warn("conspectus: nvim did not answer within \(Int(nvimExprTimeout)) s — \(path) may still open once it is free")
                 } else {
                     if !errOut.isEmpty || !answer.isEmpty {
                         logEvent("openInEditor attempt \(attempt) failed for \(path): "
@@ -211,8 +216,8 @@ extension Panel {
                  + " . ' visible=' . len(b.windows)"
                  + " . ' pinned=' . get(b.variables, 'conspectus_pinned', 0) . ']'}), '  ')"
         DispatchQueue.global(qos: .utility).async {
-            let (status, answer, _) = runNvimExpr(nvim, expr)
-            if status == 0, !answer.isEmpty { logEvent("note buffers kept: \(answer)") }
+            let reply = runNvimExpr(nvim, expr)
+            if reply.status == 0, !reply.out.isEmpty { logEvent("note buffers kept: \(reply.out)") }
         }
     }
 
@@ -234,29 +239,35 @@ extension Panel {
     }
 }
 
-/// Run `nvim --server <ide socket> --remote-expr <expr>` synchronously and
-/// return exit status, stdout and stderr (both trimmed). The one way the app
-/// talks to the ide editor's nvim — note delivery, pin queries, the split
-/// handoff and the focus-in file query all go through here. A spawn failure
-/// comes back as status -1 with the error in `err`. Blocking — call off the
-/// main thread.
-func runNvimExpr(_ nvim: String, _ expr: String) -> (status: Int32, out: String, err: String) {
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: nvim)
-    p.arguments = ["--server", nvimSocketPath, "--remote-expr", expr]
-    let outPipe = Pipe(); let errPipe = Pipe()
-    p.standardOutput = outPipe; p.standardError = errPipe
+/// nvim's answer to one `--remote-expr`, trimmed. `timedOut`: nvim did not
+/// answer within `nvimExprTimeout` (busy, or stuck in a prompt) — the
+/// expression may still run once it is free, so a caller must not send it
+/// again.
+struct NvimReply {
+    let status: Int32
+    let out: String
+    let err: String
+    let timedOut: Bool
+}
+
+/// Longest wait for one `--remote-expr`. A healthy nvim answers in
+/// milliseconds; a hung one must not hold the caller's thread for good.
+let nvimExprTimeout: TimeInterval = 5
+
+/// Run `nvim --server <ide socket> --remote-expr <expr>` and wait at most
+/// `nvimExprTimeout`. The one way the app talks to the ide editor's nvim —
+/// note delivery, pin queries, the split handoff and the focus-in file query
+/// all go through here. A spawn failure or a timeout comes back as status -1
+/// with the reason in `err`. Blocking — call off the main thread. Side
+/// effects: spawns the nvim client; terminates it on timeout.
+func runNvimExpr(_ nvim: String, _ expr: String) -> NvimReply {
     do {
-        try p.run()
-        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        let out = (String(data: outData, encoding: .utf8) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let err = (String(data: errData, encoding: .utf8) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (p.terminationStatus, out, err)
+        let r = try runProcess(nvim, ["--server", nvimSocketPath, "--remote-expr", expr], timeout: nvimExprTimeout)
+        return NvimReply(status: r.status, out: r.stdout.trimmingCharacters(in: .whitespacesAndNewlines),
+                         err: r.stderr, timedOut: false)
     } catch {
-        return (-1, "", error.localizedDescription)
+        let timedOut: Bool
+        if case CommandFailure.timedOut = error { timedOut = true } else { timedOut = false }
+        return NvimReply(status: -1, out: "", err: "\(error)", timedOut: timedOut)
     }
 }

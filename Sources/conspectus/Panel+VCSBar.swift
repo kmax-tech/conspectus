@@ -94,7 +94,7 @@ extension Panel {
         for line in state.malformed { warn("conspectus: \(dir)/CVS/Entries: unparseable line: \(line)") }
         let now = Date()
         var remote = readCVSRemoteCache(for: dir, cacheDir: cvsRemoteCacheDir)
-        if let r = remote, let ttl = cvsRemoteTTL, !r.isFresh(now: now, ttl: ttl, errorTTL: cvsRemoteErrorTTL) {
+        if let r = remote, let ttl = cvsRemoteTTL, !r.isFresh(now: now, ttl: ttl, errorTTL: remoteErrorTTL) {
             remote = nil
         }
         var local = state.statuses[name] ?? .clean
@@ -112,7 +112,7 @@ extension Panel {
         guard let local = readGitFileLocal(dir: dir, name: name) else { return nil }
         let now = Date()
         var remote = readGitRemoteCache(for: root, cacheDir: gitRemoteCacheDir)
-        if let r = remote, let ttl = gitRemoteTTL, !r.isFresh(now: now, ttl: ttl, errorTTL: cvsRemoteErrorTTL) {
+        if let r = remote, let ttl = gitRemoteTTL, !r.isFresh(now: now, ttl: ttl, errorTTL: remoteErrorTTL) {
             remote = nil
         }
         let file = GitFileState(name: name, repoPath: local.repoPath, commit: local.commit, local: local.local,
@@ -163,23 +163,10 @@ extension Panel {
     /// meantime: CVS when `key` is a checkout directory, git otherwise. Off
     /// main. Side effects: spawns cvs or git, writes the cache.
     nonisolated private func refreshRemoteCache(key: String) {
-        let now = Date()
         if cvsWorkingDir(for: key) == key {
-            if let c = readCVSRemoteCache(for: key, cacheDir: cvsRemoteCacheDir),
-               c.isFresh(now: now, ttl: cvsRemoteTTL ?? 0, errorTTL: cvsRemoteErrorTTL) { return }
-            do {
-                try writeCVSRemoteCache(runCVSDryRun(in: key), for: key, cacheDir: cvsRemoteCacheDir)
-            } catch {
-                warn("conspectus: cannot write \(cvsRemoteCacheDir): \(error.localizedDescription)")
-            }
+            if let ttl = cvsRemoteTTL { _ = cvsRemoteResult(for: key, ttl: ttl) }
         } else {
-            if let c = readGitRemoteCache(for: key, cacheDir: gitRemoteCacheDir),
-               c.isFresh(now: now, ttl: gitRemoteTTL ?? 0, errorTTL: cvsRemoteErrorTTL) { return }
-            do {
-                try writeGitRemoteCache(runGitRemoteCheck(in: key), for: key, cacheDir: gitRemoteCacheDir)
-            } catch {
-                warn("conspectus: cannot write \(gitRemoteCacheDir): \(error.localizedDescription)")
-            }
+            if let ttl = gitRemoteTTL { _ = gitRemoteResult(for: key, ttl: ttl) }
         }
     }
 }

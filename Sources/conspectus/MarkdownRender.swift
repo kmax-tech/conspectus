@@ -60,6 +60,40 @@ struct RefusedFormula {
     let error: String
 }
 
+/// How a note is typeset — palette, formula source, widest formula — and
+/// the one way a caller gets it with its formulas: render once, have TeX set
+/// what the cache lacked, render again. The preview shows the first render
+/// while TeX works; print and `--render-markdown` wait for the second.
+struct MarkdownTypesetting {
+    let palette: Palette
+    /// nil: formulas stay source text.
+    let math: MathTypesetter?
+    /// Widest a formula may be drawn, in points (`MarkdownRenderer`); 0 = no limit.
+    let columnWidth: CGFloat
+
+    /// One render with what the formula cache holds now.
+    func render(_ text: String) -> RenderedMarkdown {
+        MarkdownRenderer(palette: palette, math: math, columnWidth: columnWidth).render(text)
+    }
+
+    /// Have TeX set the formulas `first` left as source, in the palette's
+    /// text colour, and render `text` again; nil when there were none or
+    /// there is no typesetter (`first` is then final). Blocks while TeX runs
+    /// — call off main. Side effects: runs pdflatex, writes the formula cache.
+    func settingFormulas(of first: RenderedMarkdown, in text: String) -> RenderedMarkdown? {
+        guard !first.pending.isEmpty, let math = math else { return nil }
+        math.typeset(first.pending, colorHex: palette.fg)
+        return render(text)
+    }
+
+    /// Both steps, for a caller that waits for the finished page. Side
+    /// effects: as `settingFormulas`.
+    func renderWithFormulas(_ text: String) -> RenderedMarkdown {
+        let first = render(text)
+        return settingFormulas(of: first, in: text) ?? first
+    }
+}
+
 final class MarkdownRenderer {
     // Base body size at the session's text size (⌘+ / ⌘−); headings and all
     // spacing scale off it.

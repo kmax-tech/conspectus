@@ -79,22 +79,14 @@ struct MountOpResult {
 /// and its launcher make. Blocks until umount returns — call off main.
 /// Side effects: unmounts.
 func runUnmount(_ mountPoint: String, force: Bool) -> MountOpResult {
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/sbin/umount")
-    p.arguments = (force ? ["-f"] : []) + [mountPoint]
-    let err = Pipe()
-    p.standardError = err
-    p.standardOutput = FileHandle.nullDevice
+    let r: CommandResult
     do {
-        try p.run()
+        r = try runProcess("/sbin/umount", (force ? ["-f"] : []) + [mountPoint], timeout: nil)
     } catch {
-        return MountOpResult(ok: false, message: "cannot run umount: \(error.localizedDescription)")
+        return MountOpResult(ok: false, message: "umount: \(error)")
     }
-    let data = err.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
-    let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return MountOpResult(ok: p.terminationStatus == 0,
-                         message: message.isEmpty ? "umount exited with \(p.terminationStatus)" : message)
+    return MountOpResult(ok: r.status == 0,
+                         message: r.stderr.isEmpty ? "umount exited with \(r.status)" : r.stderr)
 }
 
 /// Mount an automount point by running the launcher's `conspectus automount
@@ -106,29 +98,20 @@ func runUnmount(_ mountPoint: String, force: Bool) -> MountOpResult {
 /// whole timeout — call off main. Side effects: spawns the launcher, which
 /// runs the mount command.
 func runAutomount(_ mountPoint: String, launcher: String) -> MountOpResult {
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: launcher)
-    p.arguments = ["automount", mountPoint]
     var env = ProcessInfo.processInfo.environment
     env["YAZI_ID"] = nil
-    p.environment = env
-    let err = Pipe()
-    p.standardError = err
-    p.standardOutput = FileHandle.nullDevice
-    p.standardInput = FileHandle.nullDevice
+    let r: CommandResult
     do {
-        try p.run()
+        r = try runProcess(launcher, ["automount", mountPoint], environment: env, timeout: nil)
     } catch {
-        return MountOpResult(ok: false, message: "cannot run \(launcher): \(error.localizedDescription)")
+        return MountOpResult(ok: false, message: "\(launcher): \(error)")
     }
-    let data = err.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
     // The launcher's last report line, without its "conspectus: " prefix.
-    let lines = (String(data: data, encoding: .utf8) ?? "")
+    let lines = r.stderr
         .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     let last = lines.last.map { $0.hasPrefix("conspectus: ") ? String($0.dropFirst("conspectus: ".count)) : $0 } ?? ""
-    return MountOpResult(ok: p.terminationStatus == 0,
-                         message: last.isEmpty ? "conspectus automount exited with \(p.terminationStatus)" : last)
+    return MountOpResult(ok: r.status == 0,
+                         message: last.isEmpty ? "conspectus automount exited with \(r.status)" : last)
 }
 
 extension Panel {
