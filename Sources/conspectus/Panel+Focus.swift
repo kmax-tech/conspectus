@@ -278,19 +278,21 @@ extension Panel {
         guard previewAttached else { return }
         // Whichever cover is showing gets the keyboard: native text, native
         // PDF, else the Quick Look view.
-        if let tp = textPane, !tp.isHidden {
+        switch cover {
+        case .text:
             textView.allowFocus = true
             let ok = window.makeFirstResponder(textView)
             logEvent("focusPreview -> textView ok=\(ok) fr=\(type(of: window.firstResponder))")
-        } else if let iv = imageView, !iv.isHidden {
+        case .image:
             imageView.allowFocus = true
             let ok = window.makeFirstResponder(imageView)
             logEvent("focusPreview -> imageView ok=\(ok) fr=\(type(of: window.firstResponder))")
-        } else if let pane = pdfPane, !pane.isHidden {
+        case .pdf:
             pdfView.allowFocus = true
             let ok = window.makeFirstResponder(pdfView)
             logEvent("focusPreview -> pdfView ok=\(ok) fr=\(type(of: window.firstResponder))")
-        } else {
+        case .quickLook, .list:
+            // The listing takes no keys of its own; the view under it does.
             preview.allowFocus = true
             let ok = window.makeFirstResponder(preview)
             logEvent("focusPreview -> QL ok=\(ok) fr=\(type(of: window.firstResponder))")

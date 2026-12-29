@@ -155,8 +155,18 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// different path; `hoveredPath` keeps following yazi) so the preview stays on the file being edited while the
     /// yazi pane(s) navigate elsewhere. Toggled by ⌘P / the @TOGGLE_PIN sentinel.
     var previewPinned = false
-    /// Path currently shown in the native text preview — dedup for showTextPreview.
+    /// Which view of the preview pane is on top. Changed only by
+    /// `showCover`; everything that asks "what is showing?" reads this, not
+    /// the views' `isHidden`. Main thread only.
+    var cover: PreviewCover = .quickLook
+    /// The file the text preview was last asked to render — set at the
+    /// request, before the render lands (`textContent` is what has landed).
+    /// Only meaningful while `cover == .text`: the dedup of showTextPreview.
     var lastTextPath: String?
+    /// mtime of the file the Quick Look view was last pointed at — with its
+    /// path the dedup of requestQLPreview, so a file changed on disk is
+    /// loaded again.
+    var qlLoadedMtime: Date?
     /// mtime of the file behind `pdfView.document` at load time — the PDF dedup
     /// key together with the document URL. The document survives hovers onto
     /// other files (only its pane hides), so URL alone would hand back a

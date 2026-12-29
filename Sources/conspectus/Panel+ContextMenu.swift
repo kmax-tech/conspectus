@@ -87,7 +87,7 @@ extension Panel: NSServicesMenuRequestor {
     /// The path of the folder-listing row under a window point, nil when the
     /// point is not on a row (listing hidden, or empty space below the rows).
     func listingRowPath(at locationInWindow: NSPoint) -> String? {
-        guard let scroll = folderScroll, !scroll.isHidden, let text = folderText,
+        guard cover == .list, let text = folderText,
               let storage = text.textStorage else { return nil }
         let p = text.convert(locationInWindow, from: nil)
         guard text.bounds.contains(p) else { return nil }

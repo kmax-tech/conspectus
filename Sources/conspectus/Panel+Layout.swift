@@ -661,7 +661,7 @@ extension Panel {
         logEvent("text scale -> \(scale.percent) %")
         for t in [term, term2, editorTerm, bottomTerm] { t?.font = terminalFont() }
         placeParentColumnHandles()   // same cells, new cell width
-        if pdfPane.isHidden { refreshCurrentPreview() }
+        if cover != .pdf { refreshCurrentPreview() }
     }
 
     /// Add a focus menu item bound to ⌥+<char> (for the ⌥[ / ⌥] alternates).

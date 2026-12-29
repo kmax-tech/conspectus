@@ -113,7 +113,7 @@ extension Panel {
     /// applies the kept line when it does). Side effects: scrolls
     /// `textScroll`; may show the find indicator.
     func showEditorLineInText(_ cursor: EditorLine, indicate: Bool) {
-        guard !textPane.isHidden, let content = textContent, content.path == cursor.source,
+        guard cover == .text, let content = textContent, content.path == cursor.source,
               let storage = textView.textStorage, storage.length > 0,
               let lm = textView.layoutManager, let tc = textView.textContainer else { return }
         let offset: Int

@@ -359,7 +359,6 @@ extension Panel {
             DispatchQueue.main.async {
                 guard self.isCurrentListing(gen), self.previewAttached else { return }
                 self.stopWatchingPreviewFile()
-                self.lastTextPath = nil
                 logEvent("preview skipped (skip dir): \(path)")
                 self.showPreviewMessage("""
                     \((path as NSString).lastPathComponent)
@@ -536,24 +535,34 @@ extension Panel {
         lastPreviewMtime = nil
     }
 
-    /// Re-render the currently-previewed file, bypassing the per-type dedups so
-    /// a same-path change actually shows. Goes through `update` so the debounce
-    /// and generation cancellation still apply.
+    /// Render `previewPath` again even though it is already showing — after
+    /// a change on disk, of the theme, the text size or the markdown mode.
+    /// Forgets what each renderer remembers as "already shown" (its dedup),
+    /// then goes through `update`, so the debounce and the generation
+    /// cancellation still apply.
     func refreshCurrentPreview() {
         guard previewAttached, let path = previewPath else { return }
-        lastTextPath = nil                                             // text/markdown dedup
-        pdfLoadedMtime = nil                                           // pdf dedup (url + mtime)
+        lastTextPath = nil      // text
+        pdfLoadedMtime = nil    // PDF (document URL + mtime)
+        qlLoadedMtime = nil     // Quick Look (item path + mtime)
         update(path)
     }
 
-    /// Hide every cover over the always-alive QL view. Each show-path calls
-    /// this, then reveals exactly its own cover — so only one is ever visible,
-    /// and the QL view shows when all are hidden.
-    func hideAllCovers() {
-        folderScroll?.isHidden = true
-        pdfPane?.isHidden = true
-        textPane?.isHidden = true
-        imageView?.isHidden = true
+    /// Put `shown` on top of the preview pane — the one place a preview view
+    /// is shown or hidden. The Quick Look view is never hidden (hiding it
+    /// closes its remote extension, see `showFolder`): the other four are
+    /// opaque covers over it, and `.quickLook` means none of them is up.
+    /// The list cover (folder, ⌘L page, mount list, a "no preview" note) is
+    /// not about one file, so the per-file VCS strip goes with it.
+    /// Main thread only. Side effects: `cover`, the covers' visibility, the
+    /// VCS strip.
+    func showCover(_ shown: PreviewCover) {
+        cover = shown
+        folderScroll?.isHidden = shown != .list
+        pdfPane?.isHidden = shown != .pdf
+        textPane?.isHidden = shown != .text
+        imageView?.isHidden = shown != .image
+        if shown == .list { setVCSBarVisible(false) }
     }
 
     /// Route a settled file hover to the right preview. Priority, all covering
@@ -627,11 +636,9 @@ extension Panel {
             }
             updatePDFBar()
             resolveNoteAsync(for: path, generation: gen)   // companion note → toolbar + ide follow
-            hideAllCovers()
-            pdfPane.isHidden = false
+            showCover(.pdf)
             return
         }
-        hideAllCovers()
         guard quickLookEnabled else {
             // Quick Look turned off (CONSPECTUS_QUICKLOOK=off): no remote
             // extension is ever touched — the long tail just shows a note.
@@ -650,15 +657,14 @@ extension Panel {
     /// thread. Covering the QL view; already size-capped by requestFilePreview.
     func showImagePreview(_ path: String, generation gen: Int) {
         logEvent("showImagePreview \(path)")
-        hideAllCovers()
         imageView.layer?.backgroundColor = nsColor(activePalette().bg).cgColor
-        imageView.isHidden = false
+        showCover(.image)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let img = NSImage(contentsOfFile: path)
             guard self.isCurrentListing(gen) else { return }
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen), !self.imageView.isHidden else { return }
+                guard self.isCurrentListing(gen), self.cover == .image else { return }
                 self.imageView.image = img
             }
         }
@@ -670,14 +676,13 @@ extension Panel {
     /// resolved yet or is missing. Covering the QL view; already size-capped by
     /// requestFilePreview. Dedup: if the view already shows this path, skip.
     func showTextPreview(_ path: String, generation gen: Int) {
-        if !textPane.isHidden, lastTextPath == path { return }
+        if cover == .text, lastTextPath == path { return }
         // A re-render of the file already on screen (save, mode toggle) keeps
         // its place; a different file starts at the top.
         let keepsPlace = textContent?.path == path
         if !keepsPlace { textContent = nil }
         logEvent("showTextPreview \(path)")
-        hideAllCovers()
-        textPane.isHidden = false   // cover the always-alive QL view
+        showCover(.text)
         lastTextPath = path
         let font = previewTextFont()
         let pal = activePalette()          // snapshot on main
@@ -724,7 +729,7 @@ extension Panel {
             }
             guard self.isCurrentListing(gen) else { return }
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen), !self.textPane.isHidden else { return }
+                guard self.isCurrentListing(gen), self.cover == .text else { return }
                 // Cap the measure for rendered prose only — source keeps the
                 // file's own line breaks and must not be squeezed.
                 self.textView.maxMeasure = renderMd ? mdMeasurePoints() : 0
@@ -741,7 +746,7 @@ extension Panel {
             guard self.isCurrentListing(gen) else { return }
             let rendered = MarkdownRenderer(palette: pal, math: math, columnWidth: column).render(text)
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen), !self.textPane.isHidden else { return }
+                guard self.isCurrentListing(gen), self.cover == .text else { return }
                 self.showRenderedText(rendered.text, of: path, anchors: rendered.anchors, keepsPlace: true)
             }
         }
@@ -780,7 +785,7 @@ extension Panel {
         resolveOnLoginPath([LoginPathLookup(cmd: "pdflatex", missingWarning:
             "conspectus: `pdflatex` not found — formulas in markdown notes stay source") { [weak self] path in
                 math.pdflatex = path
-                guard let self = self, self.markdownRender, !self.textPane.isHidden,
+                guard let self = self, self.markdownRender, self.cover == .text,
                       let shown = self.textContent?.path, isMarkdownFile(shown) else { return }
                 self.refreshCurrentPreview()
             }])
@@ -852,16 +857,15 @@ extension Panel {
     }
 
     /// Set the markdown mode (true = rendered, false = source), sync the toolbar
-    /// segment, and re-render the current file if it's markdown. Shared by `M`,
-    /// the FIFO sentinel, and the segmented control.
+    /// segment, and render the previewed file again if it is a markdown file
+    /// on screen (through `refreshCurrentPreview`, like every other
+    /// re-render). Shared by `M`, the FIFO sentinel, and the segmented control.
     func setMarkdownRender(_ on: Bool) {
         markdownRender = on
         mdSegment?.selectedSegment = on ? 0 : 1
         logEvent("markdown mode -> \(on ? "render" : "source")")
-        guard let path = lastTextPath, !textPane.isHidden else { return }
-        guard isMarkdownFile(path) else { return }
-        lastTextPath = nil                                  // defeat the dedup
-        showTextPreview(path, generation: bumpListingGeneration())
+        guard cover == .text, let path = previewPath, isMarkdownFile(path) else { return }
+        refreshCurrentPreview()
     }
 
     /// Run `bat` on already-decoded `text` and return its ANSI-coloured output,
@@ -907,25 +911,31 @@ extension Panel {
     }
 
     /// Point Quick Look at `path` and uncover the preview. Main thread only.
-    /// Duplicate hover writes are dropped: two plugins can feed the FIFO
-    /// (bundled + dotfiles qlpeek), and the event log proved the second write
-    /// often lands outside the debounce window — re-requesting the item the
-    /// uncovered preview already shows would only double the QL churn.
+    /// A request for the item the view already holds, unchanged on disk
+    /// (same path, same mtime), only uncovers it: two plugins can feed the
+    /// FIFO (bundled + dotfiles qlpeek), and the event log proved the second
+    /// write often lands outside the debounce window — loading the item
+    /// again would only double the QL churn. Side effects: the QL view's
+    /// item, `qlLoadedMtime`, the visible cover.
     func requestQLPreview(_ path: String) {
-        if folderScroll.isHidden, preview.previewItem?.previewItemURL?.path == path {
+        let mtime = fileMtime(path)
+        let alreadyLoaded = preview.previewItem?.previewItemURL?.path == path && qlLoadedMtime == mtime
+        showCover(.quickLook)
+        if alreadyLoaded {
             logEvent("requestQLPreview dedup \(path)")
             return
         }
         logEvent("requestQLPreview \(path)")
         preview.previewItem = URL(fileURLWithPath: path) as QLPreviewItem
         preview.refreshPreviewItem()
-        folderScroll.isHidden = true   // uncover the preview
+        qlLoadedMtime = mtime
     }
 
     /// Show a short centered note in the preview pane (reusing the folder
     /// listing's text view as the opaque cover over the Quick Look view) —
-    /// for the "too large to preview" case. The next normal hover replaces or
-    /// uncovers it via the usual paths.
+    /// every "no preview here" note: file too large, skip dir, Quick Look
+    /// off. The next hover replaces it. Leaves the file watcher alone; a
+    /// caller with no file to watch stops it.
     func showPreviewMessage(_ message: String) {
         let pal = activePalette()
         let para = NSMutableParagraphStyle(); para.alignment = .center
@@ -936,9 +946,7 @@ extension Panel {
         ])
         folderText.textStorage?.setAttributedString(attr)
         folderText.scroll(NSPoint.zero)
-        hideAllCovers()
-        setVCSBarVisible(false)
-        folderScroll.isHidden = false   // cover the always-alive Quick Look view
+        showCover(.list)
     }
 
     /// ⌘L — one page for everything yazi holds: the marked files and the
@@ -986,9 +994,7 @@ extension Panel {
         let sections = markedAndClipboardSections(marked: marked)
         logEvent("showMarkedAndClipboard (\(sections.map { String($0.paths.count) }.joined(separator: " + ")))")
         stopWatchingPreviewFile()   // no single file to watch, like a folder
-        hideAllCovers()
-        lastTextPath = nil
-        folderScroll.isHidden = false
+        showCover(.list)
         let gen = bumpListingGeneration()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
@@ -1013,10 +1019,7 @@ extension Panel {
     func showFolder(_ path: String, generation gen: Int) {
         logEvent("showFolder \(path)")
         stopWatchingPreviewFile()   // a directory has no single file to watch
-        hideAllCovers()
-        setVCSBarVisible(false)     // the line is per file; the listing has its sign column
-        lastTextPath = nil
-        folderScroll.isHidden = false   // opaque — covers the always-alive preview
+        showCover(.list)            // opaque — covers the always-alive preview
         let sort = listingSort   // read on main; the loader queue gets a copy
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
@@ -1052,6 +1055,21 @@ extension Panel {
 func readTextLeniently(_ path: String) -> String? {
     guard let data = FileManager.default.contents(atPath: path) else { return nil }
     return decodeText(data)
+}
+
+/// The views of the preview pane, by which one is on top (`Panel.cover`).
+enum PreviewCover {
+    /// No cover up: the Quick Look view itself (the long tail of file types).
+    case quickLook
+    /// The native PDFKit view with its toolbar.
+    case pdf
+    /// The native text view: source listings and rendered markdown.
+    case text
+    /// The native image view.
+    case image
+    /// The folder-listing view: a folder, the ⌘L page, the mount list, or a
+    /// short "no preview here" note.
+    case list
 }
 
 /// What the text preview's view holds: the file at `path` and, for a rendered

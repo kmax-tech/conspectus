@@ -155,9 +155,7 @@ extension Panel {
     /// Side effects: swaps the visible preview cover.
     private func showMountPending(_ text: String) {
         stopWatchingPreviewFile()
-        hideAllCovers()
-        lastTextPath = nil
-        folderScroll.isHidden = false
+        showCover(.list)
         showListing(renderMountPending(text))
     }
 
