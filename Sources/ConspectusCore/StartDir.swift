@@ -12,7 +12,7 @@ public func isDirectory(_ path: String) -> Bool {
 /// The resolved start directory, plus an optional warning when an explicit
 /// argument had to be discarded — the fallback stays visible to the caller
 /// instead of happening silently.
-public struct StartDir: Equatable {
+public struct StartDir: Equatable, Sendable {
     public let path: String
     /// Set when the user gave a path that does not exist and we fell back.
     public let warning: String?

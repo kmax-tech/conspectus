@@ -5,7 +5,7 @@ import AppKit
 // at startup — never render silently as black.
 
 /// Error thrown when a hex color literal cannot be parsed.
-public enum ColorError: Error, Equatable {
+public enum ColorError: Error, Equatable, Sendable {
     case invalidHex(String)
 }
 
@@ -25,7 +25,7 @@ public func parseHexColor(_ hex: String) throws -> UInt32 {
 /// hex strings. The initializer validates every entry: palettes are hardcoded
 /// constants, so a typo crashes at first use with a clear message instead of
 /// rendering as black (fail loud).
-public struct Palette {
+public struct Palette: Sendable {
     /// ANSI colors: indices 0–7 normal, 8–15 bright.
     public let ansi: [String]
     public let bg: String

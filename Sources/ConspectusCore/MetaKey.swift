@@ -23,7 +23,7 @@ public func metaKeySequence(charactersIgnoringModifiers chars: String) -> String
 }
 
 /// Direction of a word jump in a text input.
-public enum WordDirection: Equatable {
+public enum WordDirection: Equatable, Sendable {
     case backward, forward
 }
 

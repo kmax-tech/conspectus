@@ -9,7 +9,7 @@ import Foundation
 
 /// What yazi holds for the next paste: the yanked paths and whether they were
 /// cut (`x`, paste moves) or copied (`y`, paste copies).
-public struct YankState: Equatable {
+public struct YankState: Equatable, Sendable {
     public let isCut: Bool
     public let paths: [String]
 

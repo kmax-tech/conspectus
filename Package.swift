@@ -1,6 +1,12 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+// The compiler checks which code may run on which thread (Swift 6's data-race
+// checks) and reports a violation as a warning; the repo's bar is a
+// warning-free build, so a violation fails CI. The language mode itself
+// stays 5 until SwiftTerm is raised to its Swift 6 release.
+let threadChecks: [SwiftSetting] = [.enableExperimentalFeature("StrictConcurrency")]
+
 let package = Package(
     name: "conspectus",
     platforms: [.macOS(.v13)],
@@ -13,7 +19,7 @@ let package = Package(
     targets: [
         // Pure, unit-testable helpers (start-dir resolution, palettes, icon
         // mapping, listing order) — no SwiftTerm dependency.
-        .target(name: "ConspectusCore"),
+        .target(name: "ConspectusCore", swiftSettings: threadChecks),
         // ObjC-only shield: Swift cannot catch ObjC exceptions, and QuickLook's
         // QLScrollController throws one from its scroller teardown during
         // scroller-style switches (crashes the app mid wheel-scroll). This
@@ -24,7 +30,8 @@ let package = Package(
             dependencies: [
                 "SwiftTerm", "ConspectusCore", "ConspectusShield",
                 .product(name: "Markdown", package: "swift-markdown"),
-            ]
+            ],
+            swiftSettings: threadChecks
         ),
         .testTarget(
             name: "ConspectusCoreTests",

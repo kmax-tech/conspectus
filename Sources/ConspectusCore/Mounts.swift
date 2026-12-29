@@ -8,7 +8,7 @@ import Foundation
 // answers is the app's job, with a timeout).
 
 /// One entry of the kernel's mount table (`statfs`).
-public struct MountEntry: Equatable {
+public struct MountEntry: Equatable, Sendable {
     /// Where it is mounted (`f_mntonname`), e.g. `/Users/max/mnt/ssh/leguin`.
     public let mountPoint: String
     /// What is mounted (`f_mntfromname`): `//user@host/share` (SMB),
@@ -55,7 +55,7 @@ public func networkMount(at path: String, in table: [MountEntry]) -> MountEntry?
 /// One row of the mount list (⇧⌘K, Go ▸ Network Mounts): a mounted network
 /// mount, or a mount point from the launcher's automount file that is not
 /// mounted right now (`mounted == nil`) — the row that offers Mount.
-public struct MountListItem: Equatable {
+public struct MountListItem: Equatable, Sendable {
     public let mountPoint: String
     public let mounted: MountEntry?
 
@@ -87,7 +87,7 @@ public func isUnmountedAutomountPoint(_ path: String, in table: [MountEntry], au
 }
 
 /// `getfsstat` failed; `errno` says why.
-public struct MountTableError: Error, CustomStringConvertible {
+public struct MountTableError: Error, CustomStringConvertible, Sendable {
     public let errno: Int32
     public var description: String { "getfsstat: \(String(cString: strerror(errno)))" }
 }

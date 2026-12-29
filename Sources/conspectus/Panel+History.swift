@@ -46,7 +46,7 @@ extension Panel {
     /// clickable path bar in each pane's header is the other.
     @objc func goUp() { goHistory("up", at: nil) }
 
-    /// Menu action: reveal the hovered item in Finder (⌥⌘R — VS Code's key for
+    /// Menu action: reveal the previewed file (`previewPath`) in Finder (⌥⌘R — VS Code's key for
     /// the same move; the GUI half of the cross-tool contract, whose keyboard
     /// half is yazi's `E f` and nvim's / Emacs's `x f`). Works from any pane,
     /// including nvim and the preview, where the yazi binding cannot be typed.
@@ -59,7 +59,7 @@ extension Panel {
     /// Side effects: activates Finder.
     @objc func revealInFinder() { revealPathInFinder(previewPath ?? currentYaziDir()) }
 
-    /// Reveal/open one path in Finder (⌥⌘R on the hovered item, the context
+    /// Reveal/open one path in Finder (⌥⌘R on the previewed file, the context
     /// menu on the clicked one). Side effects: activates Finder, stderr.
     func revealPathInFinder(_ path: String) {
         guard FileManager.default.fileExists(atPath: path) else {

@@ -20,7 +20,7 @@ import ConspectusShield
 //   Panel+ContextMenu.swift  right-click file menu, ⌘C copies the file, Services
 //   Panel+CheatSheet.swift   shortcut bar content and the ⌘K panel
 
-final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelegate, NSSplitViewDelegate,
+@MainActor final class Panel: NSObject, NSApplicationDelegate, @preconcurrency LocalProcessTerminalViewDelegate, NSSplitViewDelegate,
                    NSTextViewDelegate, NSSearchFieldDelegate {
     var window: NSWindow!
     var split: NSSplitView!
@@ -134,16 +134,13 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// the editor pane has the focus it follows the editor's file. What
     /// "the previewed file" commands act on: pin, refresh, print, reveal in
     /// Finder, a right-click in the preview. Set before the render lands.
-    /// Written on the FIFO reader thread and on main (`update` runs on both).
+    /// Main thread only.
     var previewPath: String?
     /// Session-live copy of CONSPECTUS_PREVIEW_SKIP_DIRS — ⇧⌘P toggles the
     /// folder being browsed (and thereby its whole subtree) in and out at
-    /// runtime; the env var stays the persistent seed. Guarded by
-    /// `skipDirsLock`: the FIFO reader thread consults the list on every hover
-    /// (before any filesystem call), the main thread mutates it on toggle.
-    /// Access via the `skipDirs` snapshot in Panel+Preview.
-    var skipDirsStore: [String] = previewSkipDirs
-    let skipDirsLock = NSLock()
+    /// runtime; the env var stays the persistent seed. Main thread only:
+    /// `update` reads it on every hover, ⇧⌘P changes it.
+    var skipDirs: [String] = previewSkipDirs
     /// Serial queue for the one filesystem call a skipped location still gets:
     /// the "is it a directory?" probe (folder listings stay useful on a slow
     /// mount). Serial ON PURPOSE — on a hung mount the probe blocks, and this
@@ -151,6 +148,12 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// cheaply; stale generations die on return. Never probe on the FIFO
     /// reader thread or on main.
     let skipProbeQueue = DispatchQueue(label: "conspectus.skip-probe", qos: .utility)
+    /// Where `update` asks "does this path exist, and is it a folder?" — off
+    /// the main thread, because on a stalled network mount the answer can
+    /// take minutes. Serial on purpose: a hung check holds this one thread,
+    /// later hovers queue behind it (previews stop, the app keeps running)
+    /// instead of each parking a thread of its own.
+    let existenceProbeQueue = DispatchQueue(label: "conspectus.existence-probe", qos: .userInitiated)
     /// Preview pinned to `previewPath`: other paths are ignored (update() drops a
     /// different path; `hoveredPath` keeps following yazi) so the preview stays on the file being edited while the
     /// yazi pane(s) navigate elsewhere. Toggled by ⌘P / the @TOGGLE_PIN sentinel.
@@ -163,6 +166,13 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// request, before the render lands (`textContent` is what has landed).
     /// Only meaningful while `cover == .text`: the dedup of showTextPreview.
     var lastTextPath: String?
+    /// Counts the calls of `update`, so that the answer of an existence check
+    /// can tell whether a later call has replaced it. Main thread only.
+    var probeSequence = 0
+    /// The path `update` is checking for existence right now — the preview's
+    /// next target unless it turns out not to exist. nil when no check is
+    /// pending. Main thread only.
+    var probingPath: String?
     /// mtime of the file the Quick Look view was last pointed at — with its
     /// path the dedup of requestQLPreview, so a file changed on disk is
     /// loaded again.
@@ -352,25 +362,21 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// the view hierarchy itself, so the flag can never drift from reality.
     var previewAttached: Bool { rightContainer.superview != nil }
 
-    // Folder listings load off the main thread; this generation counter is
-    // the cancellation: every hover (file or folder) bumps it, and an
-    // in-flight load checks it after the disk I/O (skipping the string build
-    // for stale results) and again before applying — navigating on drops
-    // outdated work instead of rendering it out of order.
-    private var listingGen = 0
-    private let listingGenLock = NSLock()
+    private let previewGeneration = Locked(0)
 
-    /// Invalidate all in-flight folder loads and return the new generation.
-    func bumpListingGeneration() -> Int {
-        listingGenLock.lock(); defer { listingGenLock.unlock() }
-        listingGen += 1
-        return listingGen
+    /// Start a new preview request and return its number. Every step of an
+    /// older request — a folder load, a text render, an image load, the
+    /// note lookup, the VCS line, the debounce — checks `isCurrentPreview`
+    /// and stops: the newest request of any kind wins.
+    nonisolated func bumpPreviewGeneration() -> Int {
+        previewGeneration.withValue { $0 += 1; return $0 }
     }
 
-    /// True while `gen` is still the newest hover.
-    func isCurrentListing(_ gen: Int) -> Bool {
-        listingGenLock.lock(); defer { listingGenLock.unlock() }
-        return gen == listingGen
+    /// True while `gen` is still the newest preview request. Callable from
+    /// any thread: background work asks before it spends time and again
+    /// before it hands its result to main.
+    nonisolated func isCurrentPreview(_ gen: Int) -> Bool {
+        previewGeneration.value == gen
     }
 
     func makeTerm() -> LocalProcessTerminalView {
@@ -516,9 +522,12 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
             return event
         }
         let timer = Timer(timeInterval: repaintInterval, repeats: true) { [weak self] _ in
-            guard let self = self,
-                  Date().timeIntervalSince(self.lastWheelActivity) < activityWindow else { return }
-            for t in [self.term, self.term2, self.editorTerm, self.bottomTerm] { t?.needsDisplay = true }
+            // The timer is on the main run loop (below), so this runs on main.
+            MainActor.assumeIsolated {
+                guard let self = self,
+                      Date().timeIntervalSince(self.lastWheelActivity) < activityWindow else { return }
+                for t in [self.term, self.term2, self.editorTerm, self.bottomTerm] { t?.needsDisplay = true }
+            }
         }
         timer.tolerance = 0.3   // let the system coalesce wakeups
         RunLoop.main.add(timer, forMode: .common)

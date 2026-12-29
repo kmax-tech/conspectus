@@ -58,14 +58,13 @@ func mountResponds(_ mountPoint: String) -> Bool {
 /// Side effects: spawns one `ls` per mounted row.
 func probeNetworkMounts() throws -> [MountRow] {
     let items = mountListItems(table: try readMountTable(), automountPoints: automountPoints)
-    var responds = [Bool](repeating: false, count: items.count)
-    let lock = NSLock()
+    let responds = Locked([Bool](repeating: false, count: items.count))
     DispatchQueue.concurrentPerform(iterations: items.count) { i in
         guard items[i].mounted != nil else { return }
         let ok = mountResponds(items[i].mountPoint)
-        lock.lock(); responds[i] = ok; lock.unlock()
+        responds.withValue { $0[i] = ok }
     }
-    return zip(items, responds).map { MountRow(item: $0, responds: $1) }
+    return zip(items, responds.value).map { MountRow(item: $0, responds: $1) }
 }
 
 /// Result of one mount or unmount run.
@@ -141,12 +140,13 @@ extension Panel {
     @objc func showMountList() {
         logEvent("showMountList")
         showMountPending("checking network mounts …")
-        let gen = bumpListingGeneration()
+        let gen = bumpPreviewGeneration()
+        let pal = activePalette()   // read on main; the renderer runs off it
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let listing = renderMountListing(Result { try probeNetworkMounts() })
-            DispatchQueue.main.async {
-                guard let self = self, self.isCurrentListing(gen) else { return }
-                self.showListing(listing)
+            let listing = Handover(renderMountListing(Result { try probeNetworkMounts() }, palette: pal))
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.isCurrentPreview(gen) else { return }
+                self.showListing(listing.value)
             }
         }
     }
@@ -242,7 +242,7 @@ extension Panel {
         logEvent("unmount \(mountPoint)\(force ? " (force)" : "")")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = runUnmount(mountPoint, force: force)
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 if result.ok {
                     self.showMountList()
@@ -265,10 +265,10 @@ extension Panel {
         }
         logEvent("mount \(mountPoint)")
         showMountPending("mounting \((mountPoint as NSString).abbreviatingWithTildeInPath) …")
-        _ = bumpListingGeneration()
+        _ = bumpPreviewGeneration()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = runAutomount(mountPoint, launcher: launcher)
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.showMountList()
                 if !result.ok { self.refuseMount(mountPoint, result.message) }

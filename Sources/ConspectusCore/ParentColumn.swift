@@ -4,7 +4,7 @@ import Foundation
 /// pane, as the bundled plugin reports it over the FIFO after every layout
 /// change (`@PARENT_COL:<peer>:<x>:<width>:<area>`, all in terminal cells).
 /// The app puts its drag handle on the column's right edge.
-public struct ParentColumnReport: Equatable {
+public struct ParentColumnReport: Equatable, Sendable {
     /// Which pane: "L" or "R" (`CONSPECTUS_PEER`).
     public let peer: String
     /// First cell of the column (0 unless yazi's layout is indented).

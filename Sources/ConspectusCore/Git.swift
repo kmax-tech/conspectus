@@ -73,7 +73,7 @@ public func parseGitAheadBehind(_ stdout: String) -> (ahead: Int, behind: Int)? 
 
 /// The last commit that touched a file: short hash and author date, from
 /// `git log -1 --format=%h%x09%ct -- <path>`.
-public struct GitCommitStamp: Equatable {
+public struct GitCommitStamp: Equatable, Sendable {
     public let hash: String
     public let date: Date
 
@@ -96,7 +96,7 @@ public struct GitCommitStamp: Equatable {
 /// per repository; `behind`/`ahead` are the commit counts against
 /// `upstream`. A failed check (no upstream, fetch refused, timeout) is a
 /// result too — cached briefly — and carries `error`.
-public struct GitRemoteResult: Equatable {
+public struct GitRemoteResult: Equatable, Sendable {
     public let checked: Date
     public let upstream: String?
     public let ahead: Int
@@ -175,7 +175,7 @@ public func writeGitRemoteCache(_ result: GitRemoteResult, for root: String, cac
 /// `commit` is nil for a file git never committed; `remote` the cached
 /// check of the repository (nil: none yet); `remoteEnabled` false means the
 /// server is never asked (CONSPECTUS_GIT_REMOTE=off).
-public struct GitFileState: Equatable {
+public struct GitFileState: Equatable, Sendable {
     public let name: String
     public let repoPath: String
     public let commit: GitCommitStamp?

@@ -6,7 +6,7 @@ import Foundation
 // read. A single rotating tip is the part that does.
 
 /// One tip: the keys, a bar-sized label, and a sentence for the cheat sheet.
-public struct Tip: Equatable {
+public struct Tip: Equatable, Sendable {
     /// The keys as typed, e.g. `", s"` or `"⌘P"`.
     public let keys: String
     /// Two or three words for the shortcut bar.

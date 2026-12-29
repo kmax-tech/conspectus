@@ -85,7 +85,7 @@ extension Panel {
                      + (answer.stderr.isEmpty ? "" : " (\(answer.stderr))"))
                 return
             }
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.editorLine == cursor,
                       let doc = self.pdfView.document, doc.documentURL?.path == pdf else { return }
                 guard let page = doc.page(at: hit.page - 1) else {

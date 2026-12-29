@@ -39,9 +39,13 @@ extension Panel {
 
         // Live labels: PDFKit posts on page flips and zoom changes.
         NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: pdfView,
-                                               queue: .main) { [weak self] _ in self?.updatePDFBar() }
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updatePDFBar() }   // delivered on .main, as asked
+        }
         NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: pdfView,
-                                               queue: .main) { [weak self] _ in self?.updatePDFBar() }
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updatePDFBar() }   // delivered on .main, as asked
+        }
     }
 
     private func barButton(_ symbol: String, _ tip: String, _ action: Selector) -> NSButton {

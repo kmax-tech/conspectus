@@ -54,7 +54,10 @@ private enum MathRunFailure: Error {
     case timedOut
 }
 
-final class MathTypesetter {
+/// Used from the main thread (lookup of `pdflatex`), the preview's render
+/// queue and the print path at once. `@unchecked Sendable`: every mutable
+/// field below is read and written under `lock` only.
+final class MathTypesetter: @unchecked Sendable {
     private let directory: String
     private let lock = NSLock()
     private var memory: [String: TypesetFormula] = [:]

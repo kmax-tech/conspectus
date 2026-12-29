@@ -8,7 +8,7 @@ import Foundation
 /// (`CONSPECTUS_FONT_SIZE`, `CONSPECTUS_MD_FONT_SIZE`) instead of multiplying
 /// a factor each time: ten presses up and ten down land exactly on 100 %
 /// again, and ⌘0 is simply step 0.
-public struct TextScale: Equatable {
+public struct TextScale: Equatable, Sendable {
     /// One ⌘+ / ⌘− press, in percent of the configured size.
     public static let stepPercent = 10
     /// Smallest and largest step: 50 % … 300 %. Below, a 14 pt terminal font

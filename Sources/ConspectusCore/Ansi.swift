@@ -6,7 +6,7 @@ import Foundation
 // (`\e[38;2;R;G;Bm`) from the Catppuccin themes, but 256-color, 16-color, and
 // the bold/italic/underline styles are handled too for robustness.
 
-public struct RGB: Equatable {
+public struct RGB: Equatable, Sendable {
     public let r, g, b: UInt8
     public init(_ r: UInt8, _ g: UInt8, _ b: UInt8) { self.r = r; self.g = g; self.b = b }
 }
@@ -15,7 +15,7 @@ public struct RGB: Equatable {
 /// default foreground; `bg == nil` means the themed pane background (some bat
 /// themes set a background). `bg` defaults to nil so the
 /// text-only callers and tests need not mention it.
-public struct AnsiRun: Equatable {
+public struct AnsiRun: Equatable, Sendable {
     public let text: String
     public let fg: RGB?
     public let bg: RGB?

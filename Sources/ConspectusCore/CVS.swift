@@ -28,7 +28,7 @@ public func cvsWorkingDir(for path: String) -> String? {
 /// files it would change in the main view, and update / server wins / cancel.
 /// lazycvs also knows `force-update`; conspectus has no key for it since
 /// 2026-12-07, because `U` in the review is the same with the list first.
-public enum LazycvsStartAction: String {
+public enum LazycvsStartAction: String, Sendable {
     case update = "update"
 }
 
@@ -45,7 +45,7 @@ public func lazycvsArguments(item: String, followFIFO: String?, action: LazycvsS
 
 /// State of one directory entry relative to its CVS checkout, as far as the
 /// working copy alone can tell (see the file header for what it cannot).
-public enum CVSFileStatus: String, CaseIterable {
+public enum CVSFileStatus: String, CaseIterable, Sendable {
     /// Edited since checkout (mtime differs from the Entries timestamp), or
     /// merged by an update ("Result of merge").
     case modified
@@ -85,7 +85,7 @@ public enum CVSFileStatus: String, CaseIterable {
 
 /// One line of `CVS/Entries`: `/name/revision/timestamp/options/tagdate` for
 /// a file, `D/name////` for a subdirectory.
-public struct CVSEntry: Equatable {
+public struct CVSEntry: Equatable, Sendable {
     public let name: String
     public let isDir: Bool
     /// "1.4"; "0" when added; "-1.4" when removed. Empty for directories.
@@ -105,7 +105,7 @@ public struct CVSEntry: Equatable {
 }
 
 /// Parsed `CVS/Entries` (+ `Entries.Log`) of one directory.
-public struct CVSEntriesFile: Equatable {
+public struct CVSEntriesFile: Equatable, Sendable {
     /// Entries by name.
     public let entries: [String: CVSEntry]
     /// Lines that fit neither entry form — reported, not guessed at.
@@ -239,7 +239,7 @@ public func cvsStatuses(entries: CVSEntriesFile, onDisk: [DirEntry],
 }
 
 /// What `readCVSStatuses` knows about one checkout directory.
-public struct CVSDirectoryState {
+public struct CVSDirectoryState: Sendable {
     /// Status of every entry on disk (see `cvsStatuses`).
     public let statuses: [String: CVSFileStatus]
     /// Entries lines that fit neither form — for the caller to warn about.
@@ -300,7 +300,7 @@ public func readCVSStatuses(in dir: String) -> CVSDirectoryState? {
 /// Everything the preview's CVS line is built from. `remote` is the cached
 /// server check of the file's directory (nil: none yet); `remoteEnabled`
 /// false means the server is never asked (CONSPECTUS_CVS_REMOTE=off).
-public struct CVSFileState: Equatable {
+public struct CVSFileState: Equatable, Sendable {
     public let name: String
     /// Entries revision ("1.4"; "0" when added); nil when not in CVS.
     public let revision: String?
@@ -324,7 +324,7 @@ public struct CVSFileState: Equatable {
 /// check's age. The verdict's `status` names what to color it like
 /// (`.clean` for "current"); git's states are mapped onto the same
 /// vocabulary (`parseGitPorcelainStatus`), so one strip renders both.
-public struct VCSFileLine: Equatable {
+public struct VCSFileLine: Equatable, Sendable {
     public let head: String
     public let verdict: String
     public let status: CVSFileStatus
@@ -387,7 +387,7 @@ public func parseCVSDryRun(_ stdout: String) -> Set<String> {
 /// `conspectus --cvs-remote`. A failed check (server unreachable, timeout)
 /// is a result too — cached briefly so a dead server is not asked for every
 /// directory — and carries `error` instead of names.
-public struct CVSRemoteResult: Equatable {
+public struct CVSRemoteResult: Equatable, Sendable {
     public let checked: Date
     public let needsUpdate: Set<String>
     public let error: String?

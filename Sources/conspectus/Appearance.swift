@@ -7,7 +7,7 @@ import SwiftTerm
 // dark. yazi picks its matching flavor by querying our background via OSC 11
 // (SwiftTerm answers), so the whole panel stays one coherent theme.
 
-func systemIsDark() -> Bool {
+@MainActor func systemIsDark() -> Bool {
     // Read the LIVE effective appearance, not the AppleInterfaceStyle user
     // default: that default is frequently still stale when
     // AppleInterfaceThemeChangedNotification fires, so reading it there installed
@@ -18,16 +18,16 @@ func systemIsDark() -> Bool {
     NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
 }
 
-func activePalette() -> Palette { systemIsDark() ? mocha : latte }
+@MainActor func activePalette() -> Palette { systemIsDark() ? mocha : latte }
 
 /// The one accent of the window chrome (Catppuccin blue): the focused pane's
 /// border and the titlebar toggles that are switched on.
-func chromeAccentColor() -> NSColor { nsColor(activePalette().ansi[4]) }
+@MainActor func chromeAccentColor() -> NSColor { nsColor(activePalette().ansi[4]) }
 
 /// Hairline between panes: the text colour at low alpha over the palette
 /// background, so the line stays quiet in both Latte and Mocha (the system
 /// divider colour is tuned for stock gray chrome, not for our palette).
-func chromeDividerColor() -> NSColor { nsColor(activePalette().fg).withAlphaComponent(0.14) }
+@MainActor func chromeDividerColor() -> NSColor { nsColor(activePalette().fg).withAlphaComponent(0.14) }
 
 // The four bars of the window — the PDF controls, the markdown toggle, the
 // VCS line and the shortcut bar — share one height, one side inset and one
@@ -65,7 +65,7 @@ final class BarEdgeView: NSView {
 /// terminal + yazi), or the user's `BAT_THEME` if they set one. Both Catppuccin
 /// bat themes ship with recent bat; a missing theme makes bat fall back to its
 /// default, which is degraded but not broken.
-func batTheme() -> String {
+@MainActor func batTheme() -> String {
     if let t = ProcessInfo.processInfo.environment["BAT_THEME"], !t.isEmpty { return t }
     return systemIsDark() ? "Catppuccin Mocha" : "Catppuccin Latte"
 }
@@ -103,7 +103,7 @@ func stColor(_ hex: String) -> SwiftTerm.Color {
     return SwiftTerm.Color(red: chan(16), green: chan(8), blue: chan(0))
 }
 
-func applyTheme(_ t: LocalProcessTerminalView) {
+@MainActor func applyTheme(_ t: LocalProcessTerminalView) {
     let p = activePalette()
     t.installColors(p.ansi.map(stColor))
     t.nativeBackgroundColor = nsColor(p.bg)
@@ -111,16 +111,15 @@ func applyTheme(_ t: LocalProcessTerminalView) {
     t.caretColor            = nsColor(p.cursor)
 }
 
-private let textScaleLock = NSLock()
-private var textScaleValue = TextScale.standard
+private let textScaleStore = Locked(TextScale.standard)
 /// The session's text size (⌘+ / ⌘− / ⌘0, `Panel.setTextScale`): scales the
 /// terminal font, the listings, and source and rendered markdown in the
 /// preview by one factor. Not the chrome (bars, cheat sheet), not print, not
 /// PDFs (they have their own zoom). Written on the main thread only; the
 /// renderers read it off the main thread, hence the lock.
 var textScale: TextScale {
-    get { textScaleLock.lock(); defer { textScaleLock.unlock() }; return textScaleValue }
-    set { textScaleLock.lock(); defer { textScaleLock.unlock() }; textScaleValue = newValue }
+    get { textScaleStore.value }
+    set { textScaleStore.value = newValue }
 }
 
 // A Nerd Font so yazi's icon glyphs render. Override with CONSPECTUS_FONT /
@@ -219,9 +218,10 @@ let folderListingNameColumn = 40
 /// `cvs` (from `readCVSStatuses`, nil outside a checkout) adds a sign column
 /// in front of the icons — the letters of `cvs -n update` (M, A, R, C, ?), as
 /// cvs.yazi shows them in yazi; clean and ignored rows keep a blank cell.
+/// `pal` is the theme, read on the main thread by the caller: the renderers
+/// here run off it.
 func renderListing(_ contents: FolderContents, in dir: String,
-                   cvs: [String: CVSFileStatus]? = nil) -> NSAttributedString {
-    let pal = activePalette()
+                   cvs: [String: CVSFileStatus]? = nil, palette pal: Palette) -> NSAttributedString {
     let fg = nsColor(pal.fg), blue = nsColor(pal.ansi[4])
     let font = terminalFont()
     if let err = contents.error {
@@ -311,8 +311,7 @@ struct FileListSection {
 /// clicking a directory cds yazi there, clicking a file reveals it. Paths
 /// keep yazi's order. Does filesystem stats (isDirectory per path) — call
 /// off the main thread like `renderListing`'s loader.
-func renderFileSections(_ sections: [FileListSection]) -> NSAttributedString {
-    let pal = activePalette()
+func renderFileSections(_ sections: [FileListSection], palette pal: Palette) -> NSAttributedString {
     let fg = nsColor(pal.fg), blue = nsColor(pal.ansi[4])
     let dim = fg.withAlphaComponent(listingDimAlpha)
     let font = terminalFont()
@@ -344,7 +343,7 @@ func renderFileSections(_ sections: [FileListSection]) -> NSAttributedString {
 
 /// The mount list's waiting state ("checking network mounts …", "mounting
 /// … "), in the list's heading colour. Does no I/O.
-func renderMountPending(_ text: String) -> NSAttributedString {
+@MainActor func renderMountPending(_ text: String) -> NSAttributedString {
     let pal = activePalette()
     return NSAttributedString(string: "  \(text)\n",
                               attributes: [.font: terminalFont(), .foregroundColor: nsColor(pal.ansi[3]),
@@ -358,8 +357,7 @@ func renderMountPending(_ text: String) -> NSAttributedString {
 /// dimmed row saying "not mounted". Rows carry the listing's .link contract
 /// (click reveals the mount point in yazi, double-click enters it), so the
 /// context menu on a row offers Unmount or Mount. Does no I/O.
-func renderMountListing(_ result: Result<[MountRow], Error>) -> NSAttributedString {
-    let pal = activePalette()
+func renderMountListing(_ result: Result<[MountRow], Error>, palette pal: Palette) -> NSAttributedString {
     let fg = nsColor(pal.fg), dim = fg.withAlphaComponent(listingDimAlpha)
     let font = terminalFont()
     let rows: [MountRow]

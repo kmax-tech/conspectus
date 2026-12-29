@@ -9,7 +9,7 @@ import Foundation
 // parser; anything outside this subset fails loudly with a KeymapParseError.
 
 /// One key binding from a yazi keymap.toml.
-public struct KeymapBinding: Equatable {
+public struct KeymapBinding: Equatable, Sendable {
     /// The key sequence in yazi notation, e.g. ["g", "p"] or ["<C-i>"].
     public let keys: [String]
     /// Human-readable description: the entry's `desc`, or its `run` compacted
@@ -23,7 +23,7 @@ public struct KeymapBinding: Equatable {
 }
 
 /// Errors thrown by `parseYaziKeymap`.
-public enum KeymapParseError: Error, Equatable, CustomStringConvertible {
+public enum KeymapParseError: Error, Equatable, CustomStringConvertible, Sendable {
     case missingSection(String)
     case entryWithoutOn(index: Int)
     case unterminatedString

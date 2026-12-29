@@ -10,7 +10,7 @@ import ConspectusCore
 
 extension Panel {
     /// Resolve the previewed PDF's note off the main thread; on main — if this
-    /// is still the newest hover — publish it: `activeNote`, the toolbar icon
+    /// is still the newest preview request — publish it: `activeNote`, the toolbar icon
     /// (including the pin state asked from nvim), and the ide auto-follow.
     /// Side effects: filesystem walk + optional nvim query off-thread,
     /// state + UI updates and a possible nvim push on main.
@@ -19,18 +19,20 @@ extension Panel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let note = resolveNote(for: path, notesDirs: notesDirs)
-            guard self.isCurrentListing(gen) else { return }
+            guard self.isCurrentPreview(gen) else { return }
             // Pin state lives in nvim (b:conspectus_pinned) — mirror it for
             // the toolbar icon. No editor pane → no buffers → nothing pinned.
-            var pinned = false
+            let pinned: Bool
             if let note = note, let nvim = nvim {
-                let q = "get(map(filter(getbufinfo(), {_, b -> b.name ==# \(vimQuote(note))}), "
+                let q = "get(map(filter(getbufinfo(), {_, b -> b.name ==# \(self.vimQuote(note))}), "
                       + "{_, b -> get(b.variables, 'conspectus_pinned', 0)}), 0, 0)"
                 pinned = runNvimExpr(nvim, q).out == "1"
+            } else {
+                pinned = false
             }
-            guard self.isCurrentListing(gen) else { return }
+            guard self.isCurrentPreview(gen) else { return }
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen) else { return }
+                guard self.isCurrentPreview(gen) else { return }
                 self.activeNote = note.map { (pdf: path, note: $0) }
                 self.activeNotePinned = pinned
                 self.updateNoteButton()
@@ -77,7 +79,7 @@ extension Panel {
     }
 
     /// Vimscript single-quoted string literal for `s`.
-    private func vimQuote(_ s: String) -> String {
+    nonisolated private func vimQuote(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "''") + "'"
     }
 
@@ -126,7 +128,7 @@ extension Panel {
     /// before every attempt) aborts the chain silently when it returns false —
     /// how a superseded auto-push dies.
     func openInEditor(_ path: String, focus: Bool, attempt: Int = 0, sweepStale: Bool = false,
-                      markPinned: Bool = false, while stillWanted: (() -> Bool)? = nil) {
+                      markPinned: Bool = false, while stillWanted: (@MainActor @Sendable () -> Bool)? = nil) {
         guard let editor = editorTerm else { return }   // pane closed while retrying
         if stillWanted?() == false { return }           // superseded — a newer push owns the editor
         guard let nvim = nvimPath else {                // resolution still in flight
@@ -158,7 +160,7 @@ extension Panel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let (status, answer, errOut) = runNvimExpr(nvim, expr)
             let delivered = status == 0 && answer == path
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 if delivered {
                     logEvent("openInEditor delivered \(path)"
@@ -215,7 +217,7 @@ extension Panel {
     }
 
     private func retryOpenInEditor(_ path: String, focus: Bool, attempt: Int, sweepStale: Bool,
-                                   markPinned: Bool, while stillWanted: (() -> Bool)?) {
+                                   markPinned: Bool, while stillWanted: (@MainActor @Sendable () -> Bool)?) {
         // Generous: a FRESH pane pays a login shell (oh-my-zsh …) + nvim
         // startup before the socket listens — 3s proved too short in the
         // field. Retries stop on the first success; only a truly dead nvim

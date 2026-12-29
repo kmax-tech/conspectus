@@ -6,7 +6,7 @@ import AppKit
 // NSAttributedString, filesystem reads) stays in the app.
 
 /// One entry of a folder listing.
-public struct DirEntry: Equatable {
+public struct DirEntry: Equatable, Sendable {
     public let name: String
     public let isDir: Bool
     /// Modification date; nil if it could not be read (entry vanished
@@ -33,12 +33,12 @@ public struct DirEntry: Equatable {
 /// plugin announces over the FIFO (`@SORT:<by>:<reverse>:<dir_first>`) before
 /// every hover, so the pane lists a folder the way yazi lists its own columns
 /// (`, t` and the other `,` keys reach the pane).
-public struct ListingSort: Equatable {
+public struct ListingSort: Equatable, Sendable {
     /// yazi's `sort_by` values. `random` and `none` cannot be mirrored (one is
     /// per-process randomness, the other readdir order) and fall back to
     /// `natural` — documented here, not warned about: both are legitimate
     /// yazi states, not errors.
-    public enum By: String, CaseIterable {
+    public enum By: String, CaseIterable, Sendable {
         case natural, alphabetical, mtime, btime, size, `extension`, random, none
     }
     public let by: By
@@ -212,7 +212,7 @@ private func compare<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult {
 }
 
 /// Contents of a folder prepared for the look-ahead listing.
-public struct FolderContents: Equatable {
+public struct FolderContents: Equatable, Sendable {
     /// Entries in display order (see `sortEntries`), capped.
     public let entries: [DirEntry]
     /// How many entries the cap cut off (0 if none).
@@ -277,7 +277,7 @@ public func loadFolder(_ dir: String, cap: Int, sort: ListingSort = .default) ->
 }
 
 /// Glyph + color a file gets in the folder listing.
-public struct FileIcon: Equatable {
+public struct FileIcon: Equatable, Sendable {
     public let glyph: String
     public let color: NSColor
 

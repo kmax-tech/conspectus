@@ -12,9 +12,9 @@ import Foundation
 /// Whether a `"` opens or closes depends on what precedes it, and that may sit
 /// in an earlier run (`**Wort**"` → the quote closes). Callers therefore thread
 /// the last emitted character through `previous`.
-public enum SmartPunctuation {
+public enum SmartPunctuation: Sendable {
     /// Quote glyphs differ by language: German „…“ vs. English “…”.
-    public enum Style {
+    public enum Style: Sendable {
         case german
         case english
 

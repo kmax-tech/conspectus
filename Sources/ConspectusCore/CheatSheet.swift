@@ -7,7 +7,7 @@ import Foundation
 
 /// One line of the cheat sheet. An empty `key` marks a continuation line: it
 /// belongs to the entry above it and is never shown on its own.
-public struct CheatSheetEntry: Equatable {
+public struct CheatSheetEntry: Equatable, Sendable {
     public let key: String
     public let desc: String
 
@@ -18,7 +18,7 @@ public struct CheatSheetEntry: Equatable {
 }
 
 /// A titled block of cheat-sheet lines ("Navigate", "conspectus", …).
-public struct CheatSheetGroup: Equatable {
+public struct CheatSheetGroup: Equatable, Sendable {
     public let title: String
     public let entries: [CheatSheetEntry]
 

@@ -18,6 +18,7 @@ The entries remain in their existing order so references from code and older not
 
 - [2026-07-29 — PDF note auto-follow vs. "preview follows the editor"](#2026-07-29--pdf-note-auto-follow-vs-preview-follows-the-editor)
 - [2026-07-26 — IDE mode: send files to one nvim instead of spawning editors](#2026-07-26--ide-mode-send-files-to-one-nvim-instead-of-spawning-editors)
+- [2026-12-29 — Threads: the compiler checks them; the preview has one state and two paths](#2026-12-29--threads-the-compiler-checks-them-the-preview-has-one-state-and-two-paths)
 - [2026-12-29 — The editor's cursor line in the preview: kept, not consumed](#2026-12-29--the-editors-cursor-line-in-the-preview-kept-not-consumed)
 
 ### Preview rendering and Quick Look
@@ -156,7 +157,7 @@ and shows the reason in the shortcut bar. The yank buffer needs no guard: the se
 
 The editor toggles at runtime too (**⌘I**), not just via `conspectus ide`.
 
-**Preview follows the editor:** while the nvim pane is focused the preview shows nvim's active file, not yazi's hover. Two triggers, both reusing `update` (so pin + the mtime watch still apply): focus-in RPC-queries `expand('%:p')` (`previewEditorCurrentFile`); an in-nvim buffer switch pushes `@EDITOR_FILE:<path>` to the FIFO on `BufEnter` (`editorFileHover`). Both are gated on `firstResponder === editorTerm`, so leaving the editor hands the preview back to yazi. The push needs the editor nvim to know the FIFO — hence `CONSPECTUS_FIFO` in its launch env, and the opt-in autocmd in dotfiles `smart-splits.lua`. Safe because conspectus holds the FIFO open O_RDWR for its whole life, so nvim's `io.open(fifo,"a")` never blocks (and the editor can't outlive conspectus — it's a child).
+**Preview follows the editor:** while the nvim pane is focused the preview shows nvim's active file, not yazi's hover. Two triggers, both reusing `update` (so pin + the mtime watch still apply): focus-in RPC-queries `expand('%:p')` (`previewEditorCurrentFile`); an in-nvim buffer switch pushes `@EDITOR_FILE:<path>` to the FIFO on `BufEnter` (`editorFileChanged`). Both are gated on `firstResponder === editorTerm`, so leaving the editor hands the preview back to yazi. The push needs the editor nvim to know the FIFO — hence `CONSPECTUS_FIFO` in its launch env, and the opt-in autocmd in dotfiles `smart-splits.lua`. Safe because conspectus holds the FIFO open O_RDWR for its whole life, so nvim's `io.open(fifo,"a")` never blocks (and the editor can't outlive conspectus — it's a child).
 
 **Split handoff (⌥-arrows):** inside the editor, ⌥-arrows should navigate nvim's OWN splits first and only hand off to the neighbouring conspectus pane at nvim's edge (smart-splits, as across WezTerm/kitty). conspectus **drives** this over the RPC socket rather than forwarding ⌥-arrows through the terminal: on ⌥-arrow with the editor focused, `editorSplitNavOrHandoff` spawns `nvim --server <sock> --remote-expr v:lua.conspectus_move('left')`, which moves within nvim and returns `"moved"` or `"edge"`; on anything but `"moved"` conspectus moves the pane. Chosen over key-forwarding because that would depend on SwiftTerm's ⌥-key encoding (whether ⌥← becomes a proper `<M-Left>` meta sequence) — brittle. It also degrades safely: no nvim helper / nvim missing → the RPC fails → plain pane move (the old behaviour), so the Swift side ships independently of the opt-in dotfiles helper (`plugins/smart-splits.lua` defines `_G.conspectus_move`).
 
@@ -531,3 +532,22 @@ end
 - Kept and re-applied on *every* render, the line would pull the reader back each time yazi re-hovers the PDF. It is applied for a fresh document or a fresh line only (`editorLineLookedUp`).
 - The PDF must stay on the right while the editor is on its source, or the next focus change puts the source text back. `previewTarget(forEditorFile:)` is the one place that decides this, together with the older rule for a PDF's note.
 - A text line never switches the preview to its file: with "follow the cursor" on, every cursor pause would otherwise replace the PDF a note belongs to.
+
+## 2026-12-29 — Threads: the compiler checks them; the preview has one state and two paths
+
+**Problem:** Three things the code only promised in comments. Which thread a function runs on ("main thread only"; `update` ran on the FIFO reader thread and on main and wrote the same field from both). What the preview shows (the `isHidden` of four cover views, set at ten places — two of them forgot the VCS strip). And which file a command means: one field, `lastPath`, was yazi's cursor, the preview's target and the pinned file at once, so with the preview pinned the File menu acted on the pinned file.
+
+**Solution:**
+- `Package.swift` turns on `StrictConcurrency` for both targets; a violation is a warning, and the build must be warning-free. `Panel` is `@MainActor`. The FIFO reader thread only reads lines; each line is handled on main (`fifoLineArrived`).
+- What crosses a thread has a type (`Threads.swift`): `Locked<T>` for a value several threads read and write, `Handover<T>` for an object built on one thread and given to another once (an attributed string rendered off main). Core types are `Sendable` values.
+- `update` makes no filesystem call on main: "does the path exist" runs on the serial `existenceProbeQueue`. Until the answer, the path is a candidate (`probingPath`); it becomes `previewPath` and starts a new preview generation only once it exists.
+- `Panel.cover` says what is showing; `showCover` is the only place that changes it.
+- `hoveredPath` is the entry under yazi's cursor (commands on "the file"), `previewPath` the preview's target (pin, refresh, print, reveal).
+
+**Gotchas:**
+- An incremental `swift build` shows warnings only for the files it recompiles. For the real count, touch the sources first (CI builds from scratch).
+- Bumping the generation before the existence check looked harmless and was not: a hover onto a dangling symlink cancelled the previous file's render, and a refresh arriving during the check pulled the preview back to the old file. Hence the separate `probeSequence` for the check and the generation only afterwards.
+- A renderer that reads the theme (`NSApp.effectiveAppearance`) off the main thread compiles fine without the checks. The listing renderers now take the palette as a parameter.
+- `MainActor.assumeIsolated` (timer, KVO and notification closures) is a runtime assertion: it crashes when the closure is called off main. Each site says why it is on main.
+- In language mode 5, a `@preconcurrency` conformance (the SwiftTerm delegate) is not checked at runtime. SwiftTerm 1.15.0 calls the delegate on the main queue by default; that is the basis, not the compiler.
+

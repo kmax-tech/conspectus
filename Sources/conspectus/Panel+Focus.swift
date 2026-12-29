@@ -255,7 +255,7 @@ extension Panel {
             // Anything but "moved" (an "edge" answer, a missing helper, a dead
             // server) hands off to the neighbouring pane.
             let moved = runNvimExpr(nvim, "v:lua.conspectus_move('\(dir)')").out.contains("moved")
-            if !moved { DispatchQueue.main.async { self?.moveEditorNeighbour(dir) } }
+            if !moved { DispatchQueue.main.async { [weak self] in self?.moveEditorNeighbour(dir) } }
         }
     }
 
@@ -365,7 +365,7 @@ extension Panel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let path = runNvimExpr(nvim, "expand('%:p')").out
             guard !path.isEmpty else { return }   // empty buffer (or no answer): leave the preview as-is
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self = self,
                       self.window.firstResponder === self.editorTerm else { return }  // still editing
                 self.update(self.previewTarget(forEditorFile: path))
@@ -390,7 +390,7 @@ extension Panel {
     /// A file became active in the editor's nvim (BufEnter push over the FIFO).
     /// Honour it only while the editor is focused — otherwise yazi's hover owns
     /// the preview. Goes through `update`, so pin and the mtime watch still apply.
-    func editorFileHover(_ path: String) {
+    func editorFileChanged(_ path: String) {
         guard window.firstResponder === editorTerm else { return }
         // The auto-follow push of a PDF's note echoes here too (nvim's
         // BufEnter fires on --remote), but dies at the focus guard above:

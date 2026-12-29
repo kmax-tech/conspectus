@@ -50,7 +50,7 @@ let menuCopyPasteboardWait: TimeInterval = 2
 /// built (context-menu items carry theirs in `representedObject`).
 let fileMenuItemTag = 0xF11E
 
-extension Panel: NSServicesMenuRequestor {
+extension Panel: @preconcurrency NSServicesMenuRequestor {
     /// Watch for right-clicks in the window and open the context menu for the
     /// file under the pointer. Swallows the event where it handles it (the
     /// text views would otherwise show their own edit menus); everything else
@@ -98,7 +98,7 @@ extension Panel: NSServicesMenuRequestor {
 
     /// Right-click in a yazi pane: hand the click to yazi as a left click
     /// (cursor onto the row), then wait for the resulting hover — the next
-    /// FIFO hover opens the menu (`hoverArrived`), or the fallback does after
+    /// FIFO hover opens the menu (`openPendingContextMenu`), or the fallback does after
     /// `contextMenuHoverWait` with the last hovered path. A second right-click
     /// replaces a pending one. Side effects: synthesizes a mouse down/up into
     /// the terminal, arms the pending menu, schedules the fallback.
@@ -122,11 +122,10 @@ extension Panel: NSServicesMenuRequestor {
         DispatchQueue.main.asyncAfter(deadline: .now() + contextMenuHoverWait, execute: fallback)
     }
 
-    /// FIFO hover (main thread): yazi's cursor is on `path`. A pending
-    /// yazi-pane right-click opens its menu for exactly that row.
-    /// Side effects: `hoveredPath`; cancels the fallback, shows the menu.
-    func hoverArrived(_ path: String) {
-        hoveredPath = path
+    /// A pending yazi-pane right-click opens its menu for exactly the row
+    /// yazi now reports (`path`); no-op when no right-click is waiting.
+    /// Main thread. Side effects: cancels the fallback, shows the menu.
+    func openPendingContextMenu(for path: String) {
         guard let pending = pendingContextMenu else { return }
         pending.fallback.cancel()
         pendingContextMenu = nil

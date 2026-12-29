@@ -347,7 +347,8 @@ extension Panel {
         if !window.setFrameUsingName("ConspectusMain") { window.center() }
         window.setFrameAutosaveName("ConspectusMain")
         focusObservation = window.observe(\.firstResponder) { [weak self] _, _ in
-            self?.focusDidChange()
+            // AppKit changes the first responder on the main thread only.
+            MainActor.assumeIsolated { self?.focusDidChange() }
         }
     }
 
@@ -833,7 +834,7 @@ extension Panel {
     }
 
     /// Re-attach the preview as the rightmost pane, rebuild the auto-closed
-    /// QLPreviewView, and restore the last hovered item.
+    /// QLPreviewView, and show the previewed file again (`previewPath`).
     func attachPreview() {
         guard !previewAttached else { return }
         split.addSubview(rightContainer)

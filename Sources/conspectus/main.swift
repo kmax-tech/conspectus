@@ -632,18 +632,18 @@ func runCommand(_ args: [String], in dir: String, timeout: TimeInterval,
     let done = DispatchGroup()
     done.enter()
     DispatchQueue.global().async { p.waitUntilExit(); done.leave() }
-    var stdoutData = Data(), stderrData = Data()
+    let stdoutData = Locked(Data()), stderrData = Locked(Data())
     let readers = DispatchGroup()
-    readers.enter(); DispatchQueue.global().async { stdoutData = out.fileHandleForReading.readDataToEndOfFile(); readers.leave() }
-    readers.enter(); DispatchQueue.global().async { stderrData = err.fileHandleForReading.readDataToEndOfFile(); readers.leave() }
+    readers.enter(); DispatchQueue.global().async { stdoutData.value = out.fileHandleForReading.readDataToEndOfFile(); readers.leave() }
+    readers.enter(); DispatchQueue.global().async { stderrData.value = err.fileHandleForReading.readDataToEndOfFile(); readers.leave() }
     if done.wait(timeout: .now() + timeout) == .timedOut {
         p.terminate()
         throw CommandFailure.timedOut(timeout)
     }
     readers.wait()
     return CommandResult(status: p.terminationStatus,
-                         stdout: String(decoding: stdoutData, as: UTF8.self),
-                         stderr: String(decoding: stderrData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+                         stdout: String(decoding: stdoutData.value, as: UTF8.self),
+                         stderr: String(decoding: stderrData.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
 }
 
 /// The last line of a command's stderr, or a generic exit note — the one

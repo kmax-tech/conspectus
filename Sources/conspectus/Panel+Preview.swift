@@ -8,10 +8,10 @@ import ConspectusCore
 
 /// One CLI to find on the login-shell PATH (`resolveOnLoginPath`): the command,
 /// the warning if it is missing, and what to do with its absolute path.
-struct LoginPathLookup {
+struct LoginPathLookup: Sendable {
     let cmd: String
     let missingWarning: String
-    let then: (String) -> Void
+    let then: @MainActor @Sendable (String) -> Void
 }
 
 extension Panel {
@@ -59,77 +59,76 @@ extension Panel {
                         sawFirstMessage = true
                         startupMark("first message from yazi")
                     }
-                    let s = String(cString: b).trimmingCharacters(in: .whitespacesAndNewlines)
-                    // Control messages, not paths: yazi bindings ask to focus the
-                    // preview (l-on-a-file) or toggle markdown render↔source (M).
-                    // Real hover paths are absolute (start with "/"), so the
-                    // "@"-prefixed sentinels can never collide with one.
-                    if s == focusPreviewSentinel {
-                        DispatchQueue.main.async { self?.focusPreview() }
-                    } else if s == toggleMarkdownSentinel {
-                        DispatchQueue.main.async { self?.toggleMarkdownMode() }
-                    } else if s == togglePinSentinel {
-                        DispatchQueue.main.async { self?.togglePreviewPin() }
-                    } else if s == activateSentinel {
-                        DispatchQueue.main.async { self?.activateFromShell() }
-                    } else if s.hasPrefix(selectedPrefix) {
-                        let body = String(s.dropFirst(selectedPrefix.count))
-                        DispatchQueue.main.async { self?.selectedArrived(parseSelectedPaths(body)) }
-                    } else if s.hasPrefix(sortPrefix) {
-                        let body = String(s.dropFirst(sortPrefix.count))
-                        DispatchQueue.main.async { self?.sortChanged(body) }
-                    } else if s.hasPrefix(listTopPrefix) {
-                        let body = String(s.dropFirst(listTopPrefix.count))
-                        DispatchQueue.main.async { self?.listTopChanged(body) }
-                    } else if s.hasPrefix(parentColumnPrefix) {
-                        let body = String(s.dropFirst(parentColumnPrefix.count))
-                        DispatchQueue.main.async { self?.parentColumnChanged(body) }
-                    } else if s.hasPrefix(yankPrefix) {
-                        let body = String(s.dropFirst(yankPrefix.count))
-                        DispatchQueue.main.async { self?.yankChanged(body) }
-                    } else if s.hasPrefix(restartRefusedPrefix) {
-                        let body = String(s.dropFirst(restartRefusedPrefix.count))
-                        DispatchQueue.main.async { self?.yaziRethemeRefused(body) }
-                    } else if s.hasPrefix(lazycvsPrefix) {
-                        let path = String(s.dropFirst(lazycvsPrefix.count))
-                        DispatchQueue.main.async { self?.lazycvsRequested(path) }
-                    } else if s.hasPrefix(editorFilePrefix) {
-                        let path = String(s.dropFirst(editorFilePrefix.count))
-                        DispatchQueue.main.async { self?.editorFileHover(path) }
-                    } else if s.hasPrefix(editorLinePrefix) {
-                        let body = String(s.dropFirst(editorLinePrefix.count))
-                        guard let cursor = parseEditorLineMessage(body) else {
-                            warn("conspectus: malformed @EDITOR_LINE FIFO message '\(body)' — ignored")
-                            continue
-                        }
-                        DispatchQueue.main.async { self?.editorLineArrived(cursor) }
-                    } else if s.hasPrefix(pdfPagePrefix) {
-                        let body = String(s.dropFirst(pdfPagePrefix.count))
-                        guard let hover = parsePDFPageMessage(body) else {
-                            warn("conspectus: malformed @PDFPAGE FIFO message '\(body)' — ignored")
-                            continue
-                        }
-                        // A hover like any other, remembered page first: the
-                        // main-queue order guarantees the page is set before
-                        // update()'s own main-thread work consults it.
-                        DispatchQueue.main.async {
-                            self?.pendingPDFPage = hover
-                            self?.hoverArrived(hover.path)
-                            self?.followInLazycvs(hover: hover.path)
-                        }
-                        self?.update(hover.path)
-                    } else if !s.isEmpty {
-                        DispatchQueue.main.async {
-                            self?.hoverArrived(s)                            // a pending right-click menu
-                            self?.followInLazycvs(hover: s)                  // lazycvs in the terminal panel
-                        }
-                        self?.update(s)
-                    }
+                    let line = String(cString: b).trimmingCharacters(in: .whitespacesAndNewlines)
+                    // Everything a message does happens on the main thread,
+                    // in the order the lines were read.
+                    DispatchQueue.main.async { [weak self] in self?.fifoLineArrived(line) }
                 }
                 free(buf); buf = nil; cap = 0
                 fclose(f)
             }
         }
+    }
+
+    /// One line from the FIFO (main thread): a hover path, or a control
+    /// message. Real hover paths are absolute (start with "/"), so the
+    /// "@"-prefixed messages can never collide with one. A malformed message
+    /// body warns and is ignored. Side effects: whatever the message asks —
+    /// see each handler.
+    func fifoLineArrived(_ s: String) {
+        func body(_ prefix: String) -> String { String(s.dropFirst(prefix.count)) }
+        if s == focusPreviewSentinel {
+            focusPreview()
+        } else if s == toggleMarkdownSentinel {
+            toggleMarkdownMode()
+        } else if s == togglePinSentinel {
+            togglePreviewPin()
+        } else if s == activateSentinel {
+            activateFromShell()
+        } else if s.hasPrefix(selectedPrefix) {
+            selectedArrived(parseSelectedPaths(body(selectedPrefix)))
+        } else if s.hasPrefix(sortPrefix) {
+            sortChanged(body(sortPrefix))
+        } else if s.hasPrefix(listTopPrefix) {
+            listTopChanged(body(listTopPrefix))
+        } else if s.hasPrefix(parentColumnPrefix) {
+            parentColumnChanged(body(parentColumnPrefix))
+        } else if s.hasPrefix(yankPrefix) {
+            yankChanged(body(yankPrefix))
+        } else if s.hasPrefix(restartRefusedPrefix) {
+            yaziRethemeRefused(body(restartRefusedPrefix))
+        } else if s.hasPrefix(lazycvsPrefix) {
+            lazycvsRequested(body(lazycvsPrefix))
+        } else if s.hasPrefix(editorFilePrefix) {
+            editorFileChanged(body(editorFilePrefix))
+        } else if s.hasPrefix(editorLinePrefix) {
+            guard let cursor = parseEditorLineMessage(body(editorLinePrefix)) else {
+                warn("conspectus: malformed @EDITOR_LINE FIFO message '\(body(editorLinePrefix))' — ignored")
+                return
+            }
+            editorLineArrived(cursor)
+        } else if s.hasPrefix(pdfPagePrefix) {
+            guard let hover = parsePDFPageMessage(body(pdfPagePrefix)) else {
+                warn("conspectus: malformed @PDFPAGE FIFO message '\(body(pdfPagePrefix))' — ignored")
+                return
+            }
+            // A hover like any other, with the page remembered first, so the
+            // render that follows finds it.
+            pendingPDFPage = hover
+            yaziHovered(hover.path)
+        } else if !s.isEmpty {
+            yaziHovered(s)
+        }
+    }
+
+    /// yazi's cursor is on `path` (main thread): remember it
+    /// (`hoveredPath`), open a pending right-click menu for it, let lazycvs
+    /// in the terminal panel follow, and put the preview there.
+    func yaziHovered(_ path: String) {
+        hoveredPath = path
+        openPendingContextMenu(for: path)
+        followInLazycvs(hover: path)
+        update(path)
     }
 
     /// FIFO handler (main thread): yazi announced its sort preference
@@ -332,35 +331,38 @@ extension Panel {
 
     /// Put the preview on `path` — the one way in for a yazi hover, the
     /// editor's file, a refresh, a theme change and re-attaching the pane.
-    /// Ends early, leaving the preview as it is, when
-    /// 1. the preview is pinned to another path;
-    /// 2. `path` lies under a skip dir (a note shows instead, a folder still
-    ///    lists; no filesystem call on this thread);
-    /// 3. `path` does not exist (any more);
-    /// 4. the preview pane is closed — `previewPath` is still set, and
+    /// Main thread. A folder lists at once; a file is requested after the
+    /// debounce. Four cases end differently:
+    /// 1. The preview is pinned to another path: nothing happens at all.
+    /// 2. `path` lies under a skip dir: it becomes `previewPath`, and a "no
+    ///    preview here" note shows instead of the file; a folder still lists.
+    /// 3. `path` does not exist (any more — fast navigation, a deletion in
+    ///    another pane, a dangling symlink): nothing changes. What is on
+    ///    screen stays, and a request still in flight for the previous path
+    ///    finishes.
+    /// 4. The preview pane is closed: only `previewPath` is set, and
     ///    re-attaching shows it.
-    /// A folder lists at once; a file is requested after the debounce.
-    /// Called on the FIFO reader thread (hovers) and on main (everything
-    /// else). Side effects: `previewPath`, a new preview generation.
+    /// No filesystem call runs on the main thread here: on a stalled network
+    /// mount even an existence check can block for minutes. The check for 3
+    /// runs on `existenceProbeQueue`, the folder probe for 2 on
+    /// `skipProbeQueue`; a hung one holds only its own queue. Until the
+    /// check has answered, the call is only a candidate (`probingPath`): a
+    /// later call replaces it, and it starts a new preview generation only
+    /// once the path is known to exist.
+    /// Side effects: `probeSequence`, `probingPath`; then `previewPath` and
+    /// a new preview generation.
     func update(_ path: String) {
-        // Pinned: ignore a hover onto a different file — the preview stays on the
-        // pinned one. Same-path re-renders (attach, palette change) still pass,
-        // and the mtime watch keeps refreshing the pinned file on save/rebuild.
-        if previewPinned, let p = previewPath, path != p { return }
-        // Location off-switch (CONSPECTUS_PREVIEW_SKIP_DIRS / ⇧⌘P): under
-        // these dirs no filesystem call may run here (FIFO reader thread —
-        // even the fileExists below can block for minutes on a stalled
-        // network mount and would freeze every further preview update) or on
-        // the main thread. The note shows immediately with zero I/O; the only
-        // filesystem touch is the dir probe below, confined to its own queue.
-        if pathIsUnder(path, anyOf: skipDirs) {
+        if pinnedElsewhere(path) { return }                            // 1
+        probeSequence += 1
+        let sequence = probeSequence
+        if pathIsUnder(path, anyOf: skipDirs) {                        // 2
+            probingPath = nil
             previewPath = path
-            let gen = bumpListingGeneration()
-            DispatchQueue.main.async {
-                guard self.isCurrentListing(gen), self.previewAttached else { return }
-                self.stopWatchingPreviewFile()
+            let gen = bumpPreviewGeneration()
+            if previewAttached {
+                stopWatchingPreviewFile()
                 logEvent("preview skipped (skip dir): \(path)")
-                self.showPreviewMessage("""
+                showPreviewMessage("""
                     \((path as NSString).lastPathComponent)
 
                     File preview is off here (network location) —
@@ -369,58 +371,73 @@ extension Panel {
                     """)
             }
             // Folders stay useful on a skipped mount — a listing is one capped
-            // readdir, loaded off-main anyway. Probe "is it a dir?" on the
-            // dedicated serial queue; a directory upgrades the note to the
-            // listing, a file keeps it, and on a hung mount the probe just
-            // never comes back while the note stays and the app keeps running.
+            // readdir, loaded off-main anyway. A directory upgrades the note
+            // to the listing, a file keeps it, and on a hung mount the probe
+            // just never comes back while the note stays and the app keeps
+            // running.
             skipProbeQueue.async { [weak self] in
-                guard let self = self, self.isCurrentListing(gen), isDirectory(path) else { return }
+                guard let self = self, self.isCurrentPreview(gen), isDirectory(path) else { return }
                 DispatchQueue.main.async {
-                    guard self.isCurrentListing(gen), self.previewAttached else { return }
+                    guard self.isCurrentPreview(gen), self.previewAttached else { return }
                     self.showFolder(path, generation: gen)
                 }
             }
             return
         }
-        var d: ObjCBool = false
-        // The hovered path can already be gone (fast navigation, deletion in
-        // another pane). Deliberate policy: keep showing the previous preview
-        // rather than flashing an error for a transient race.
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &d) else { return }
-        let dir = d.boolValue
-        previewPath = path
-        let gen = bumpListingGeneration()   // any hover cancels in-flight folder loads
-        DispatchQueue.main.async {
-            // Preview detached: rightContainer is out of the window and its
-            // QLPreviewView has auto-closed. Touching it would abort the app
-            // (QuickLook assertion), so skip the view work — previewPath keeps
-            // tracking, and attachPreview restores the preview from it.
-            if !self.previewAttached { return }
-            // A page request belongs to ONE file: a hover elsewhere drops it,
-            // a hover onto the same file (yazi's reveal after a pick) keeps it.
-            if self.pendingPDFPage?.path != path { self.pendingPDFPage = nil }
-            // The editor's cursor line likewise belongs to the file it is
-            // shown in; a re-render of that file keeps it.
-            if let cursor = self.editorLine, (cursor.pdf ?? cursor.source) != path { self.editorLine = nil }
-            if dir {
-                self.showFolder(path, generation: gen)
-            } else {
-                // DEBOUNCE the Quick Look request: racing through hundreds of
-                // files must not hammer the QL service with every intermediate
-                // item — that can wedge the remote extension into a permanent
-                // spinner. Only the hover the user settles on (~120ms) is
-                // requested; until then the current pane content stays. This
-                // deliberately starves during machine-speed event streams (fzf
-                // focus flips while rg is still streaming): nothing meaningful
-                // is on screen long enough to preview, and a mid-churn
-                // "max-latency" render was tried and REVERTED — even ~2
-                // requests/s of fresh PDFs wedged QL and stalled the main
-                // thread (see NOTES).
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    guard self.isCurrentListing(gen), self.previewAttached else { return }
-                    self.requestFilePreview(path, generation: gen)
-                }
+        probingPath = path
+        existenceProbeQueue.async { [weak self] in
+            var d: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: path, isDirectory: &d)
+            let isDir = d.boolValue
+            DispatchQueue.main.async { [weak self] in
+                // A later `update` has taken over: its answer decides.
+                guard let self = self, sequence == self.probeSequence else { return }
+                self.probingPath = nil
+                // The pin may have been set while the check ran.
+                guard exists, !self.pinnedElsewhere(path) else { return }   // 3
+                self.showExisting(path, isDirectory: isDir, generation: self.bumpPreviewGeneration())
             }
+        }
+    }
+
+    /// True when the preview is pinned (⌘P) to a path other than `path`.
+    private func pinnedElsewhere(_ path: String) -> Bool {
+        guard previewPinned, let pinned = previewPath else { return false }
+        return path != pinned
+    }
+
+    /// Second half of `update`, once `path` is known to exist (main thread):
+    /// take it as the preview's target and show it.
+    private func showExisting(_ path: String, isDirectory: Bool, generation gen: Int) {
+        previewPath = path
+        // Preview detached: rightContainer is out of the window and its
+        // QLPreviewView has auto-closed. Touching it would abort the app
+        // (QuickLook assertion), so skip the view work — previewPath keeps
+        // tracking, and attachPreview restores the preview from it.
+        guard previewAttached else { return }                          // 4
+        // A page request belongs to ONE file: a hover elsewhere drops it,
+        // a hover onto the same file (yazi's reveal after a pick) keeps it.
+        if pendingPDFPage?.path != path { pendingPDFPage = nil }
+        // The editor's cursor line likewise belongs to the file it is
+        // shown in; a re-render of that file keeps it.
+        if let cursor = editorLine, (cursor.pdf ?? cursor.source) != path { editorLine = nil }
+        if isDirectory {
+            showFolder(path, generation: gen)
+            return
+        }
+        // DEBOUNCE the file request: racing through hundreds of files must
+        // not hammer the QL service with every intermediate item — that can
+        // wedge the remote extension into a permanent spinner. Only the hover
+        // the user settles on (~120ms) is requested; until then the current
+        // pane content stays. This deliberately starves during machine-speed
+        // event streams (fzf focus flips while rg is still streaming):
+        // nothing meaningful is on screen long enough to preview, and a
+        // mid-churn "max-latency" render was tried and REVERTED — even ~2
+        // requests/s of fresh PDFs wedged QL and stalled the main thread
+        // (see NOTES).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            guard self.isCurrentPreview(gen), self.previewAttached else { return }
+            self.requestFilePreview(path, generation: gen)
         }
     }
 
@@ -514,14 +531,17 @@ extension Panel {
         guard watchEnabled else { return }
         lastPreviewMtime = fileMtime(path)
         let t = Timer(timeInterval: 0.7, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            // Only compare when the file is actually there; a nil (mid-rebuild
-            // gap) is not a change — we wait for it to come back with a new mtime.
-            guard let now = self.fileMtime(path) else { return }
-            if now != self.lastPreviewMtime {
-                self.lastPreviewMtime = now
-                logEvent("preview file changed \(path)")
-                self.refreshCurrentPreview()
+            // The timer is on the main run loop (below), so this runs on main.
+            MainActor.assumeIsolated {
+                guard let self = self else { return }
+                // Only compare when the file is actually there; a nil (mid-rebuild
+                // gap) is not a change — we wait for it to come back with a new mtime.
+                guard let now = self.fileMtime(path) else { return }
+                if now != self.lastPreviewMtime {
+                    self.lastPreviewMtime = now
+                    logEvent("preview file changed \(path)")
+                    self.refreshCurrentPreview()
+                }
             }
         }
         t.tolerance = 0.2   // let the scheduler coalesce; this is not latency-critical
@@ -535,16 +555,20 @@ extension Panel {
         lastPreviewMtime = nil
     }
 
-    /// Render `previewPath` again even though it is already showing — after
-    /// a change on disk, of the theme, the text size or the markdown mode.
-    /// Forgets what each renderer remembers as "already shown" (its dedup),
-    /// then goes through `update`, so the debounce and the generation
-    /// cancellation still apply.
+    /// Render the previewed file again even though it is already showing —
+    /// after a change on disk, of the theme, the text size or the markdown
+    /// mode. Forgets what the text and PDF renderers remember as "already
+    /// shown" (their dedup), then goes through `update`, so the debounce and
+    /// the generation cancellation still apply. Quick Look needs no
+    /// forgetting: its dedup compares the file's mtime, and it draws neither
+    /// our theme nor our text size.
+    /// The target is the path `update` is still checking, if any, else
+    /// `previewPath`: a refresh must not pull the preview back from a hover
+    /// that has just arrived.
     func refreshCurrentPreview() {
-        guard previewAttached, let path = previewPath else { return }
+        guard previewAttached, let path = probingPath ?? previewPath else { return }
         lastTextPath = nil      // text
         pdfLoadedMtime = nil    // PDF (document URL + mtime)
-        qlLoadedMtime = nil     // Quick Look (item path + mtime)
         update(path)
     }
 
@@ -662,9 +686,9 @@ extension Panel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let img = NSImage(contentsOfFile: path)
-            guard self.isCurrentListing(gen) else { return }
+            guard self.isCurrentPreview(gen) else { return }
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen), self.cover == .image else { return }
+                guard self.isCurrentPreview(gen), self.cover == .image else { return }
                 self.imageView.image = img
             }
         }
@@ -684,9 +708,11 @@ extension Panel {
         logEvent("showTextPreview \(path)")
         showCover(.text)
         lastTextPath = path
-        let font = previewTextFont()
-        let pal = activePalette()          // snapshot on main
-        let fg = nsColor(pal.fg)
+        // Read on main, used by the renderer off it: the theme (a value),
+        // font and colour (objects, handed over and not touched here again).
+        let pal = activePalette()
+        let font = Handover(previewTextFont())
+        let fg = Handover(nsColor(pal.fg))
         let bat = batPath
         let theme = batTheme()
         // Markdown in render mode → native document render (swift-markdown →
@@ -720,20 +746,21 @@ extension Panel {
             } else if let bat = bat, let text = readTextLeniently(path),
                       let ansi = self.runBat(bat, theme: theme, path: path, text: text) {
                 logEvent("textPreview via bat (source) \(path)")
-                attr = renderANSI(parseANSI(ansi), font: font, defaultFg: fg)
+                attr = renderANSI(parseANSI(ansi), font: font.value, defaultFg: fg.value)
             } else {
                 // Fallback: raw text, themed monospace; an unreadable file
                 // says so instead of showing nothing.
                 let text = readTextLeniently(path) ?? "(cannot read file)"
-                attr = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: fg])
+                attr = NSAttributedString(string: text, attributes: [.font: font.value, .foregroundColor: fg.value])
             }
-            guard self.isCurrentListing(gen) else { return }
+            guard self.isCurrentPreview(gen) else { return }
+            let first = Handover(attr), firstAnchors = anchors
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen), self.cover == .text else { return }
+                guard self.isCurrentPreview(gen), self.cover == .text else { return }
                 // Cap the measure for rendered prose only — source keeps the
                 // file's own line breaks and must not be squeezed.
                 self.textView.maxMeasure = renderMd ? mdMeasurePoints() : 0
-                self.showRenderedText(attr, of: path, anchors: anchors, keepsPlace: keepsPlace)
+                self.showRenderedText(first.value, of: path, anchors: firstAnchors, keepsPlace: keepsPlace)
             }
             // Formulas the cache did not have were shown as source. Have
             // TeX set them (a third of a second for a whole note) and show
@@ -743,11 +770,12 @@ extension Panel {
             // for this: the text is readable at once.
             guard !pending.isEmpty, let math = math, let text = readTextLeniently(path) else { return }
             math.typeset(pending, colorHex: pal.fg)
-            guard self.isCurrentListing(gen) else { return }
+            guard self.isCurrentPreview(gen) else { return }
             let rendered = MarkdownRenderer(palette: pal, math: math, columnWidth: column).render(text)
+            let second = Handover(rendered.text), secondAnchors = rendered.anchors
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen), self.cover == .text else { return }
-                self.showRenderedText(rendered.text, of: path, anchors: rendered.anchors, keepsPlace: true)
+                guard self.isCurrentPreview(gen), self.cover == .text else { return }
+                self.showRenderedText(second.value, of: path, anchors: secondAnchors, keepsPlace: true)
             }
         }
     }
@@ -825,13 +853,6 @@ extension Panel {
         updateFocusBorders()   // the pin border lives on the preview focus ring
     }
 
-    /// Thread-safe snapshot of the live preview skip list (see `skipDirsStore`
-    /// in Panel.swift) — the only way the list is read.
-    var skipDirs: [String] {
-        skipDirsLock.lock(); defer { skipDirsLock.unlock() }
-        return skipDirsStore
-    }
-
     /// Toggle the preview skip list for the folder currently browsed — the
     /// parent of the last hovered entry, which is the yazi cwd whether a file
     /// or a subfolder is hovered. An entry always covers its whole subtree.
@@ -840,7 +861,7 @@ extension Panel {
     /// CONSPECTUS_PREVIEW_SKIP_DIRS is the persistent seed. Re-enabling on a
     /// truly hung mount will block exactly like before the skip — that is the
     /// user's explicit call. Triggered by ⇧⌘P. Side effects: mutates
-    /// `skipDirsStore` (under the lock), re-renders the current preview.
+    /// `skipDirs`, re-renders the current preview.
     @objc func togglePreviewSkipHere() {
         guard let hovered = hoveredPath else {
             warn("conspectus: nothing hovered yet — no folder to toggle")
@@ -849,9 +870,7 @@ extension Panel {
         }
         let dir = (hovered as NSString).deletingLastPathComponent
         let toggled = toggleSkipDir(dir, in: skipDirs)
-        skipDirsLock.lock()
-        skipDirsStore = toggled.dirs
-        skipDirsLock.unlock()
+        skipDirs = toggled.dirs
         logEvent("preview skip \(toggled.nowSkipped ? "ON" : "off") for \(dir)")
         refreshCurrentPreview()
     }
@@ -874,7 +893,7 @@ extension Panel {
     /// umlauts into `�` — and `--file-name` keeps syntax detection by `path`.
     /// `--style=plain` = no line numbers/decorations; `--wrap=never` lets the
     /// NSTextView do the wrapping. Off the main thread.
-    private func runBat(_ bat: String, theme: String, path: String, text: String) -> String? {
+    nonisolated private func runBat(_ bat: String, theme: String, path: String, text: String) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bat)
         p.arguments = ["--color=always", "--style=plain", "--paging=never",
@@ -995,13 +1014,14 @@ extension Panel {
         logEvent("showMarkedAndClipboard (\(sections.map { String($0.paths.count) }.joined(separator: " + ")))")
         stopWatchingPreviewFile()   // no single file to watch, like a folder
         showCover(.list)
-        let gen = bumpListingGeneration()
+        let gen = bumpPreviewGeneration()
+        let pal = activePalette()   // read on main; the renderer runs off it
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
-            let listing = renderFileSections(sections)
+            let listing = Handover(renderFileSections(sections, palette: pal))
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen) else { return }
-                self.showListing(listing)
+                guard self.isCurrentPreview(gen) else { return }
+                self.showListing(listing.value)
             }
         }
     }
@@ -1021,11 +1041,12 @@ extension Panel {
         stopWatchingPreviewFile()   // a directory has no single file to watch
         showCover(.list)            // opaque — covers the always-alive preview
         let sort = listingSort   // read on main; the loader queue gets a copy
+        let pal = activePalette()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let contents = loadFolder(path, cap: folderListingCap, sort: sort)
             // Navigated on already? Skip the attributed-string build entirely.
-            guard self.isCurrentListing(gen) else { return }
+            guard self.isCurrentPreview(gen) else { return }
             // nil outside a CVS checkout — the listing then has no sign column.
             let cvs = readCVSStatuses(in: path)
             for line in cvs?.malformed ?? [] { warn("conspectus: \(path)/CVS/Entries: unparseable line: \(line)") }
@@ -1037,11 +1058,11 @@ extension Panel {
                remote.isFresh(now: Date(), ttl: ttl, errorTTL: cvsRemoteErrorTTL) {
                 for name in remote.needsUpdate { statuses?[name] = .needsUpdate }
             }
-            let listing = renderListing(contents, in: path, cvs: statuses)
+            let listing = Handover(renderListing(contents, in: path, cvs: statuses, palette: pal))
             DispatchQueue.main.async {
                 // Re-check: a newer hover may have won while we rendered.
-                guard self.isCurrentListing(gen) else { return }
-                self.showListing(listing)
+                guard self.isCurrentPreview(gen) else { return }
+                self.showListing(listing.value)
             }
         }
     }

@@ -11,7 +11,7 @@ import Foundation
 /// The cursor line the editor reports: `line` (1-based) of the file `source`
 /// it is editing, and for a TeX source optionally the `pdf` its build writes
 /// (the editor knows the project's root file; the app would have to guess).
-public struct EditorLine: Equatable {
+public struct EditorLine: Equatable, Sendable {
     public let line: Int
     public let source: String
     public let pdf: String?
@@ -54,7 +54,7 @@ public func parseEditorLineMessage(_ body: String) -> EditorLine? {
 /// and the box of the line there. SyncTeX measures in PDF points from the
 /// page's TOP-left corner: `h` is the box's left edge, `v` its baseline,
 /// `width` and `height` its extent (the height reaches upward from `v`).
-public struct SyncTeXHit: Equatable {
+public struct SyncTeXHit: Equatable, Sendable {
     public let page: Int
     public let h: Double
     public let v: Double
@@ -121,7 +121,7 @@ public func isTeXSource(_ path: String) -> Bool {
 /// A place in rendered text that a source line maps to: the block starting
 /// on `line` (1-based, counted in the file) begins at UTF-16 `offset` of the
 /// rendered string.
-public struct LineAnchor: Equatable {
+public struct LineAnchor: Equatable, Sendable {
     public let line: Int
     public let offset: Int
 

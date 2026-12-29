@@ -15,7 +15,7 @@ import CryptoKit
 /// One formula of a note: its TeX source without the dollar signs, and
 /// whether it is a display formula (`$$…$$`, set on its own line) or an
 /// inline one (`$…$`, set in the text line).
-public struct MathFormula: Hashable {
+public struct MathFormula: Hashable, Sendable {
     public let tex: String
     public let display: Bool
 
@@ -30,7 +30,7 @@ public struct MathFormula: Hashable {
 }
 
 /// A note with its formulas lifted out.
-public struct MathExtraction: Equatable {
+public struct MathExtraction: Equatable, Sendable {
     /// The markdown with every formula replaced by `mathToken(i)`, `i` its
     /// index in `formulas`.
     public let text: String
@@ -58,7 +58,7 @@ public func mathToken(_ index: Int) -> String {
 }
 
 /// A stretch of text between formulas, or the formula that stood there.
-public enum MathPiece: Equatable {
+public enum MathPiece: Equatable, Sendable {
     case text(String)
     case formula(Int)
 }
@@ -375,7 +375,7 @@ public func mathDocument(_ formulas: [MathFormula], colorHex: String) -> String 
 }
 
 /// What the log says about one formula of a `mathDocument` run.
-public struct PreviewSnippet: Equatable {
+public struct PreviewSnippet: Equatable, Sendable {
     /// Which formula: 1-based position in the document.
     public let number: Int
     /// Which page of the PDF holds it (0-based): the pages follow the

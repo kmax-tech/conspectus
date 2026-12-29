@@ -1,6 +1,6 @@
 # Plan: Die Befunde des Audits vom 2026-12-29 beheben, in der vereinbarten Reihenfolge
 
-**Stand:** 2026-12-29 · Schritt 4 von 8 · arbeitet
+**Stand:** 2026-12-29 · Schritt 5 von 8 · wartet auf die nächste Sitzung (Kontext der bisherigen war voll)
 
 **Ziel.** Ein frischer Klon baut. Menü und Tasten treffen die Datei unter yazis Cursor, auch wenn die Vorschau angeheftet ist. Die Vorschau hat einen Zustand statt fünf Schaltern. Der Compiler prüft, welcher Code auf welchem Thread läuft. Jede Logik hat eine Heimat. Register der Befunde: `docs/audits/2026-12-29-structure/README.md`.
 
@@ -13,8 +13,8 @@ Die Nummern in Klammern sind die der „Offenen Entscheidungen“ im Register.
 1. ✓ `Package.resolved` ist eingecheckt; ein frischer Abzug baut und besteht die Tests.
 2. ✓ `lastPath` ist getrennt in `hoveredPath` (unter yazis Cursor: File-Menü, Kopieren, aktueller Ordner) und `previewPath` (in der Vorschau: Anheften, Aktualisieren, Drucken, Reveal, Rechtsklick in der Vorschau).
 3. ✓ `cover` sagt, was die Vorschau zeigt; nur `showCover` schaltet um. ⌘L und ⇧⌘K blenden den VCS-Streifen aus, Quick-Look-Dateien laden nach einer Änderung neu, der Markdown-Umschalter geht über `refreshCurrentPreview`.
-4. → Thread-Regeln vom Compiler prüfen lassen: `Panel` an den Hauptthread binden, die 97 Stellen beheben, mit den alten Abhängigkeiten (6, erster Teil).
-5. ○ SwiftTerm und swift-markdown anheben (6, zweiter Teil).
+4. ✓ Thread-Regeln prüft der Compiler (`StrictConcurrency` in `Package.swift`): `Panel` ist `@MainActor`, jede FIFO-Zeile läuft auf dem Hauptthread (`fifoLineArrived`), `update` fragt die Existenz auf `existenceProbeQueue`, was Threads kreuzt, trägt `Locked` oder `Handover` (`Sources/conspectus/Threads.swift`). 109 beanstandete Stellen → 0. Zwei Prüfleser (Klarheit, Verhalten) sind eingearbeitet, darunter zwei Reihenfolge-Fehler aus dem ersten Entwurf (NOTES 2026-12-29, Threads).
+5. → SwiftTerm und swift-markdown anheben (6, zweiter Teil). Bekannt: SwiftTerm 1.99.6 hat `getTerminal()` durch `withTerminal { … }` ersetzt (`Sources/conspectus/Panel+Terminal.swift:65`) und läuft im Sprachmodus 6; danach `swift-tools-version` und Sprachmodus des Pakets prüfen. Erst klären, ob 1.99.x eine Vorabversion von 2.0 ist; wenn ja, bei 1.15.0 bleiben und den Schritt in die TODO legen.
 6. ○ `main.swift` entlasten; je eine Heimat für Prozessstart, Serverprüfung, Markdown mit Formeln (4).
 7. ○ Doku und TODO geradeziehen, kleine Vereinfachungen, Test für die Nachrichten-Präfixe (7, 8).
 8. ○ Geschlossene Feldgruppen aus `Panel` in eigene Typen ziehen (5).
@@ -27,4 +27,5 @@ Die Nummern in Klammern sind die der „Offenen Entscheidungen“ im Register.
 ## Geprüft und nicht geprüft
 
 - Geprüft: Schritt 1 an einem frischen Abzug (`git archive HEAD`, `swift build` Exit 0, `swift test` 278 Tests Exit 0). Schritte 2 und 3: `swift build` ohne Warnung, `swift test` Exit 0; die Logik selbst liegt in der Fensterschicht und hat keine Tests.
-- Nicht geprüft im Fenster: (a) Vorschau anheften (⌘P), in yazi auf eine andere Datei gehen, File ▸ Rename: es muss die Datei unter dem Cursor treffen; (b) Datei mit VCS-Streifen zeigen, dann ⌘L und ⇧⌘K: der Streifen muss weg sein; (c) eine Datei, die Quick Look zeigt (z. B. `.docx`), auf der Platte ändern: die Vorschau muss nachladen; (d) `M` auf einer Markdown-Datei schaltet weiter um. Allgemein: alles im echten Fenster. Die Sitzung startet kein conspectus-Fenster, weil es den Fokus nimmt.
+- Schritt 4 geprüft: alle eigenen Quellen neu gebaut, 0 Warnungen; `swift test` 278 Tests Exit 0; `--render-markdown` liefert dasselbe Bild wie vorher. Der Verhaltens-Leser fand keine Thread-Fehler und keine Abweichung bei den Abdeckungen.
+- Nicht geprüft im Fenster: (a) Vorschau anheften (⌘P), in yazi auf eine andere Datei gehen, File ▸ Rename: es muss die Datei unter dem Cursor treffen; (b) Datei mit VCS-Streifen zeigen, dann ⌘L und ⇧⌘K: der Streifen muss weg sein; (c) eine Datei, die Quick Look zeigt (z. B. `.docx`), auf der Platte ändern: die Vorschau muss nachladen; (d) `M` auf einer Markdown-Datei schaltet weiter um. (e) zügig durch einen Ordner mit PDFs, Bildern und Text blättern: jede Vorschau erscheint, keine bleibt hängen; (f) auf einen kaputten Symlink gehen: die vorige Vorschau bleibt stehen; (g) hell/dunkel umschalten: Vorschau färbt um. Allgemein: alles im echten Fenster. Die Sitzung startet kein conspectus-Fenster, weil es den Fokus nimmt.

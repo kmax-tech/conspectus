@@ -12,7 +12,7 @@ import Foundation
 /// A hover onto `path` that asks the PDF preview to show `page` (1-based,
 /// as ripgrep-all prints it: `Page 3: …`) and, when `term` is set, to mark
 /// every occurrence of that term on the page (literal, case-insensitive).
-public struct PDFPageHover: Equatable {
+public struct PDFPageHover: Equatable, Sendable {
     public let page: Int
     public let path: String
     public let term: String?

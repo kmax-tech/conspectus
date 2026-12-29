@@ -66,7 +66,7 @@ extension Panel {
         let dir = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self, self.isCurrentListing(gen) else { return }
+            guard let self = self, self.isCurrentPreview(gen) else { return }
             let answer: (line: VCSFileLine, remoteMissing: Bool, remoteKey: String?)?
             if let state = readCVSStatuses(in: dir) {
                 answer = self.cvsLine(dir: dir, name: name, state: state)
@@ -76,7 +76,7 @@ extension Panel {
                 answer = nil
             }
             DispatchQueue.main.async {
-                guard self.isCurrentListing(gen), self.previewAttached else { return }
+                guard self.isCurrentPreview(gen), self.previewAttached else { return }
                 guard let a = answer else { self.setVCSBarVisible(false); return }
                 self.renderVCSBar(a.line)
                 self.setVCSBarVisible(true)
@@ -89,7 +89,7 @@ extension Panel {
 
     /// The CVS line: local state from `state`, server part from the
     /// directory cache (stale → "not checked yet" and ask again). Off main.
-    private func cvsLine(dir: String, name: String, state: CVSDirectoryState)
+    nonisolated private func cvsLine(dir: String, name: String, state: CVSDirectoryState)
         -> (line: VCSFileLine, remoteMissing: Bool, remoteKey: String?) {
         for line in state.malformed { warn("conspectus: \(dir)/CVS/Entries: unparseable line: \(line)") }
         let now = Date()
@@ -107,7 +107,7 @@ extension Panel {
     /// The git line: local state from git itself, server part from the
     /// repository cache (stale → "not checked yet" and fetch again). nil
     /// when git cannot run (warned by `readGitFileLocal`). Off main.
-    private func gitLine(root: String, dir: String, name: String)
+    nonisolated private func gitLine(root: String, dir: String, name: String)
         -> (line: VCSFileLine, remoteMissing: Bool, remoteKey: String?)? {
         guard let local = readGitFileLocal(dir: dir, name: name) else { return nil }
         let now = Date()
@@ -151,7 +151,7 @@ extension Panel {
                     self.remoteInFlight.remove(key)
                     // Re-render whatever file is hovered now, if still in this
                     // directory — the cache answers for the whole directory.
-                    if self.isCurrentListing(gen), self.previewAttached {
+                    if self.isCurrentPreview(gen), self.previewAttached {
                         self.updateVCSBar(for: path, generation: gen)
                     }
                 }
@@ -162,7 +162,7 @@ extension Panel {
     /// Run the server check for `key` unless the cache turned fresh in the
     /// meantime: CVS when `key` is a checkout directory, git otherwise. Off
     /// main. Side effects: spawns cvs or git, writes the cache.
-    private func refreshRemoteCache(key: String) {
+    nonisolated private func refreshRemoteCache(key: String) {
         let now = Date()
         if cvsWorkingDir(for: key) == key {
             if let c = readCVSRemoteCache(for: key, cacheDir: cvsRemoteCacheDir),
