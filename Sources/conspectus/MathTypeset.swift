@@ -55,15 +55,15 @@ private enum MathRunFailure: Error {
 }
 
 final class MathTypesetter {
-    private let cacheDir: String
+    private let directory: String
     private let lock = NSLock()
     private var memory: [String: TypesetFormula] = [:]
     private var pdflatexPath: String?
     private var warnedUnavailable = false
 
     /// Side effects: none; the cache directory is created on first write.
-    init(cacheDir: String) {
-        self.cacheDir = cacheDir
+    init(directory: String) {
+        self.directory = directory
     }
 
     /// The `pdflatex` to run: an absolute path, or a bare name to be found
@@ -100,18 +100,17 @@ final class MathTypesetter {
     ///    got no page is run again alone: one broken formula can spoil the
     ///    ones after it, and only alone is its verdict its own.
     /// 3. What still has no page is cached as failed with TeX's message.
-    /// Ends early, caching nothing, when `pdflatex` is not known or cannot
-    /// be started (warned once).
+    /// Ends early, caching nothing: silently while `pdflatex` is not known
+    /// (whoever looks it up warns when there is none; until the lookup has
+    /// answered, "not found" would be a wrong claim), with one warning when
+    /// it cannot be started.
     /// Side effects: runs `pdflatex` in a temporary directory; writes the
     /// cache.
     func typeset(_ formulas: [MathFormula], colorHex: String) {
         var seen = Set<MathFormula>()
         let missing = formulas.filter { seen.insert($0).inserted && cached($0, colorHex: colorHex) == nil }
         guard !missing.isEmpty else { return }
-        guard let program = pdflatex else {
-            warnUnavailable("`pdflatex` was not found")
-            return
-        }
+        guard let program = pdflatex else { return }
         do {
             var results = try runOrEmptyOnTimeout(missing, colorHex: colorHex, program: program)   // 1
             if missing.count > 1 {                                                                  // 2
@@ -201,17 +200,17 @@ final class MathTypesetter {
         memory[key] = result
         lock.unlock()
         do {
-            try FileManager.default.createDirectory(atPath: cacheDir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
             let encoder = PropertyListEncoder()
             encoder.outputFormat = .binary
             try encoder.encode(result).write(to: URL(fileURLWithPath: cachePath(key)), options: .atomic)
         } catch {
-            warn("conspectus: cannot cache a typeset formula in \(cacheDir): \(error.localizedDescription)")
+            warn("conspectus: cannot cache a typeset formula in \(directory): \(error.localizedDescription)")
         }
     }
 
     private func cachePath(_ key: String) -> String {
-        (cacheDir as NSString).appendingPathComponent(key + ".plist")
+        (directory as NSString).appendingPathComponent(key + ".plist")
     }
 
     private func warnUnavailable(_ why: String) {
@@ -228,9 +227,9 @@ final class MathTypesetter {
     func pruneCache(now: Date = Date()) {
         let fm = FileManager.default
         // Deliberate `try?`: no directory yet means nothing to prune.
-        guard let names = try? fm.contentsOfDirectory(atPath: cacheDir) else { return }
+        guard let names = try? fm.contentsOfDirectory(atPath: directory) else { return }
         for name in names where name.hasSuffix(".plist") {
-            let path = (cacheDir as NSString).appendingPathComponent(name)
+            let path = (directory as NSString).appendingPathComponent(name)
             guard let modified = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
                   now.timeIntervalSince(modified) > mathCacheMaxAge else { continue }
             do { try fm.removeItem(atPath: path) } catch {

@@ -587,8 +587,8 @@ extension Panel {
             // while the .md next to it was shown must not hand back the old
             // pages when the hover returns.
             let mtime = fileMtime(path)
-            let loaded = pdfView.document?.documentURL != url || pdfLoadedMtime != mtime
-            if loaded {
+            let documentChanged = pdfView.document?.documentURL != url || pdfLoadedMtime != mtime
+            if documentChanged {
                 logEvent("requestPDFPreview \(path)")
                 // The same file rebuilt (latexmk) stays on the page being
                 // read; a different file starts at page 1 (PDFKit otherwise
@@ -610,7 +610,7 @@ extension Panel {
             // After the page jump, so the line's mark is not cleared by it.
             // Only for a fresh document or a fresh line: a bare re-hover of
             // the PDF must not pull the reader back to the cursor.
-            if let cursor = editorLine, cursor.pdf == path, loaded || !editorLineShown {
+            if let cursor = editorLine, cursor.pdf == path, documentChanged || !editorLineLookedUp {
                 showEditorLineInPDF(cursor)
             }
             updatePDFBar()
@@ -693,13 +693,13 @@ extension Panel {
             guard let self = self else { return }
             let attr: NSAttributedString
             var anchors: [LineAnchor]? = nil
-            var untypeset: [MathFormula] = []
+            var pending: [MathFormula] = []
             if renderMd, let text = readTextLeniently(path) {
                 logEvent("textPreview via markdown-render \(path)")
                 let rendered = MarkdownRenderer(palette: pal, math: math, columnWidth: column).render(text)
                 attr = rendered.text
                 anchors = rendered.anchors
-                untypeset = rendered.untypeset
+                pending = rendered.pending
             } else if let bat = bat, let text = readTextLeniently(path),
                       let ansi = self.runBat(bat, theme: theme, path: path, text: text) {
                 logEvent("textPreview via bat (source) \(path)")
@@ -720,10 +720,12 @@ extension Panel {
             }
             // Formulas the cache did not have were shown as source. Have
             // TeX set them (a third of a second for a whole note) and show
-            // the note again, in place. The first render is not held back
+            // the note again — back on the editor's cursor line if it
+            // reported one for this note, otherwise where the view was
+            // (`showRenderedText`). The first render is not held back
             // for this: the text is readable at once.
-            guard !untypeset.isEmpty, let math = math, let text = readTextLeniently(path) else { return }
-            math.typeset(untypeset, colorHex: pal.fg)
+            guard !pending.isEmpty, let math = math, let text = readTextLeniently(path) else { return }
+            math.typeset(pending, colorHex: pal.fg)
             guard self.isCurrentListing(gen) else { return }
             let rendered = MarkdownRenderer(palette: pal, math: math, columnWidth: column).render(text)
             DispatchQueue.main.async {
@@ -756,8 +758,8 @@ extension Panel {
     /// shell PATH, like `bat`) and clear old formulas out of its cache. A
     /// note already on screen is rendered again once `pdflatex` is known, so
     /// formulas the cache lacked do not stay source until the next save.
-    /// No-op with CONSPECTUS_MD_MATH off. Without `pdflatex` nothing is
-    /// warned here: only a note that has formulas says so (once).
+    /// No-op with CONSPECTUS_MD_MATH off. Without `pdflatex` the lookup
+    /// warns once, here; `MathTypesetter.typeset` then stays silent.
     /// Side effects: spawns the lookup shell; deletes old cache files
     /// off-thread; may re-render the preview.
     func startMathTypesetting() {

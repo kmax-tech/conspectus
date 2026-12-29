@@ -556,15 +556,15 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-markdown") {
     let outPath = CommandLine.arguments[i + 2]
     let palette = i + 3 < CommandLine.arguments.count && CommandLine.arguments[i + 3] == "dark" ? mocha : latte
     guard let note = readTextLeniently(notePath) else { die("conspectus: cannot read \(notePath)") }
-    let math = markdownMathEnabled ? MathTypesetter(cacheDir: mathCacheDir) : nil
+    let math = markdownMathEnabled ? MathTypesetter(directory: mathCacheDir) : nil
     math?.pdflatex = "pdflatex"
     let measure = mdMeasurePoints() > 0 ? mdMeasurePoints() : 600
     var rendered = MarkdownRenderer(palette: palette, math: math, columnWidth: measure).render(note)
-    if !rendered.untypeset.isEmpty, let math = math {
-        math.typeset(rendered.untypeset, colorHex: palette.fg)
+    if !rendered.pending.isEmpty, let math = math {
+        math.typeset(rendered.pending, colorHex: palette.fg)
         rendered = MarkdownRenderer(palette: palette, math: math, columnWidth: measure).render(note)
     }
-    for formula in rendered.untypeset { warn("conspectus: not typeset (no pdflatex?): \(formula.source)") }
+    for formula in rendered.pending { warn("conspectus: not typeset, `pdflatex` is not on PATH: \(formula.source)") }
     for r in rendered.refused { warn("conspectus: TeX refused \(r.formula.source) — \(r.error)") }
     let margin: CGFloat = 24
     let page = NSTextView(frame: NSRect(x: 0, y: 0, width: measure + 2 * margin, height: 100))

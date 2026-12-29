@@ -376,7 +376,7 @@ extension Panel {
     /// mirroring the text the editor already shows would be pointless:
     /// 1. the previewed PDF's own note → that PDF (this is also what stops
     ///    the note-follow and editor-follow features fighting each other);
-    /// 2. a TeX source whose cursor line was shown in a PDF (`pdfOfSource`)
+    /// 2. a TeX source the editor has sent a cursor line for (`pdfOfSource`)
     ///    → that PDF, as long as the file is still there.
     /// Side effects: none beyond one existence check for case 2.
     func previewTarget(forEditorFile path: String) -> String {

@@ -24,7 +24,7 @@ import ConspectusCore
 // extractMath), typeset by TeX (MathTypeset.swift) and drawn as an image on
 // the baseline, scaled to the surrounding type. The renderer only LOOKS UP
 // typeset formulas; the ones it does not find stay source and are reported
-// in `RenderedMarkdown.untypeset`, so the caller can have them set and
+// in `RenderedMarkdown.pending`, so the caller can have them set and
 // render again.
 
 /// Marks a display formula's attachment in the rendered inline content, so
@@ -49,7 +49,7 @@ struct RenderedMarkdown {
     /// Formulas shown as source because no typeset version was found — to
     /// be set (`MathTypesetter.typeset`) before rendering again. Empty when
     /// the renderer has no typesetter.
-    let untypeset: [MathFormula]
+    let pending: [MathFormula]
     /// Formulas shown as source because TeX refused them, with its message.
     let refused: [RefusedFormula]
 }
@@ -84,7 +84,7 @@ final class MarkdownRenderer {
     private let columnWidth: CGFloat
     /// The note's formulas, by token index — filled by `render`.
     private var formulas: [MathFormula] = []
-    private var untypeset: [MathFormula] = []
+    private var pending: [MathFormula] = []
     private var refused: [RefusedFormula] = []
 
     init(palette: Palette, math: MathTypesetter? = nil, columnWidth: CGFloat = 0) {
@@ -133,7 +133,7 @@ final class MarkdownRenderer {
         // are mapped back to the body's.
         let extraction = math != nil ? extractMath(body) : nil
         formulas = extraction?.formulas ?? []
-        untypeset = []
+        pending = []
         refused = []
         detectLanguage(body)
         lastChar = nil
@@ -150,20 +150,11 @@ final class MarkdownRenderer {
         for child in doc.children {
             let base = out.length
             anchor(child, at: base)
-            switch child {
-            case let l as UnorderedList:
-                out.append(list(l.listItems.map { $0 }, ordered: false) { anchor($0, at: base + $1) })
-            case let l as OrderedList:
-                out.append(list(l.listItems.map { $0 }, ordered: true) { anchor($0, at: base + $1) })
-            case let t as Table:
-                out.append(table(t) { anchor($0, at: base + $1) })
-            default:
-                out.append(renderBlock(child))
-            }
+            out.append(renderBlock(child) { anchor($0, at: base + $1) })
         }
         // Trim one trailing newline for tidiness.
         if out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
-        return RenderedMarkdown(text: out, anchors: anchors, untypeset: untypeset, refused: refused)
+        return RenderedMarkdown(text: out, anchors: anchors, pending: pending, refused: refused)
     }
 
     /// Detect the document language from its opening — hyphenation patterns and
@@ -197,16 +188,19 @@ final class MarkdownRenderer {
     }
 
     // MARK: blocks
-    private func renderBlock(_ markup: Markup) -> NSAttributedString {
+    /// `onPart` hears each list item and table row of `markup` itself (not
+    /// of blocks nested in it) with its offset into the returned string —
+    /// the top-level render turns that into a line anchor.
+    private func renderBlock(_ markup: Markup, onPart: ((Markup, Int) -> Void)? = nil) -> NSAttributedString {
         switch markup {
         case let h as Heading:      return heading(h)
         case let p as Paragraph:    return paragraphAroundDisplayMath(inlineChildren(p), spacingAfter: base * 0.6)
-        case let l as UnorderedList: return list(l.listItems.map { $0 }, ordered: false)
-        case let l as OrderedList:   return list(l.listItems.map { $0 }, ordered: true)
+        case let l as UnorderedList: return list(l.listItems.map { $0 }, ordered: false, onItem: onPart)
+        case let l as OrderedList:   return list(l.listItems.map { $0 }, ordered: true, onItem: onPart)
         case let c as CodeBlock:    return codeBlock(c.code)
         case let q as BlockQuote:   return blockQuote(q)
         case is ThematicBreak:      return thematicBreak()
-        case let t as Table:        return table(t)
+        case let t as Table:        return table(t, onRow: onPart)
         default:
             // Fallback: render children (or the plain text).
             let s = NSMutableAttributedString()
@@ -239,8 +233,7 @@ final class MarkdownRenderer {
                          spacingAfter: base * 0.375, style: ps)
     }
 
-    /// `onItem` hears each item with its offset into the returned string —
-    /// the top-level render turns that into a line anchor.
+    /// `onItem` hears each item with its offset into the returned string.
     private func list(_ items: [ListItem], ordered: Bool,
                       onItem: ((ListItem, Int) -> Void)? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
@@ -473,7 +466,7 @@ final class MarkdownRenderer {
     ///   formula is marked for `paragraphAroundDisplayMath`;
     /// - TeX refused it → its source in the code colour, TeX's message as
     ///   the tooltip;
-    /// - not set yet → its source, and the formula is noted in `untypeset`.
+    /// - not set yet → its source, and the formula is noted in `pending`.
     private func formula(_ index: Int, attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
         guard index < formulas.count else { return NSAttributedString(string: mathToken(index), attributes: attrs) }
         let f = formulas[index]
@@ -488,7 +481,7 @@ final class MarkdownRenderer {
                 a[.toolTip] = "TeX: \(error)"
                 refused.append(RefusedFormula(formula: f, error: error))
             } else {
-                untypeset.append(f)
+                pending.append(f)
             }
             return NSAttributedString(string: f.source, attributes: a)
         }

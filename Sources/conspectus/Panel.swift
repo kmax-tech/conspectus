@@ -190,7 +190,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// Typesets the formulas of rendered markdown notes; nil with
     /// CONSPECTUS_MD_MATH off. Its cache answers from the start; `pdflatex`
     /// is handed to it once resolved at startup.
-    let mathTypesetter: MathTypesetter? = markdownMathEnabled ? MathTypesetter(cacheDir: mathCacheDir) : nil
+    let mathTypesetter: MathTypesetter? = markdownMathEnabled ? MathTypesetter(directory: mathCacheDir) : nil
     /// The cursor line the editor last reported (`@EDITOR_LINE:`), with the
     /// PDF filled in for a TeX source. Kept — not consumed — while the
     /// preview shows its target (the PDF, else the source file), so a
@@ -198,12 +198,16 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// the top; dropped by `update` when another file takes the preview.
     /// Main thread only.
     var editorLine: EditorLine?
-    /// Whether `editorLine` has been shown in the PDF it belongs to — false
-    /// from its arrival until the lookup was started, so the PDF branch of
-    /// `requestFilePreview` shows a fresh line once and a re-hover of the
-    /// PDF does not repeat it. Main thread only.
-    var editorLineShown = false
-    /// TeX source → the PDF its last cursor line was shown in. While the
+    /// Whether the PDF lookup for `editorLine` has been started — false from
+    /// the line's arrival until then, so the PDF branch of
+    /// `requestFilePreview` looks a fresh line up once and a re-hover of the
+    /// PDF does not repeat it. Says nothing about the outcome (no `synctex`,
+    /// no record: still true), and is not used for a line of a text file.
+    /// Main thread only.
+    var editorLineLookedUp = false
+    /// TeX source → the PDF its last cursor line was sent for (set when the
+    /// line arrives and the PDF exists, whether or not SyncTeX then finds
+    /// the line: the PDF is what the writer wants beside the source). While the
     /// editor is on such a source the preview keeps that PDF instead of
     /// mirroring the source (`previewTarget(forEditorFile:)`). Session-only.
     var pdfOfSource: [String: String] = [:]

@@ -26,7 +26,7 @@ extension Panel {
     ///    that file; otherwise the line is kept and applied when the file's
     ///    render lands (`showTextPreview`). It never replaces what the
     ///    preview shows — which file that is stays `@EDITOR_FILE:`'s call.
-    /// Side effects: `editorLine`, `editorLineShown`, `pdfOfSource`; may
+    /// Side effects: `editorLine`, `editorLineLookedUp`, `pdfOfSource`; may
     /// switch the preview to the PDF.
     func editorLineArrived(_ reported: EditorLine) {
         guard previewAttached else { return }   // no preview pane, nothing to move
@@ -48,7 +48,7 @@ extension Panel {
         }
         let cursor = EditorLine(line: reported.line, source: reported.source, pdf: pdf)
         editorLine = cursor
-        editorLineShown = false
+        editorLineLookedUp = false
         pdfOfSource[cursor.source] = pdf
         logEvent("editor line \(cursor.source):\(cursor.line) -> \(pdf)")
         update(pdf)   // the PDF branch of requestFilePreview shows the line
@@ -59,12 +59,12 @@ extension Panel {
     /// hit). The answer is dropped when the editor has reported another line
     /// or the view shows another document by the time it arrives. No record
     /// (a source the PDF was not built from, no SyncTeX data) warns and
-    /// leaves the view where it is. Side effects: sets `editorLineShown`;
+    /// leaves the view where it is. Side effects: sets `editorLineLookedUp`;
     /// spawns `synctex` off-thread; scrolls `pdfView` and sets its
     /// `highlightedSelections` on main.
     func showEditorLineInPDF(_ cursor: EditorLine) {
         guard let pdf = cursor.pdf else { return }
-        editorLineShown = true
+        editorLineLookedUp = true
         guard let synctex = synctexPath else {
             warn("conspectus: cannot show \(cursor.source):\(cursor.line) in the PDF — `synctex` was not found")
             return

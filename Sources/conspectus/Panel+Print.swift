@@ -138,8 +138,8 @@ extension Panel {
             // print waits the third of a second; paper showing source would
             // be worse.
             let rendered = MarkdownRenderer(palette: latte, math: mathTypesetter).render(text)
-            guard !rendered.untypeset.isEmpty, let math = mathTypesetter else { return rendered.text }
-            math.typeset(rendered.untypeset, colorHex: latte.fg)
+            guard !rendered.pending.isEmpty, let math = mathTypesetter else { return rendered.text }
+            math.typeset(rendered.pending, colorHex: latte.fg)
             return MarkdownRenderer(palette: latte, math: math).render(text).text
         }
         return NSAttributedString(string: text, attributes: [

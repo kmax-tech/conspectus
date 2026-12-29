@@ -345,7 +345,9 @@ private let scaledPointsPerPDFPoint = 65536.0 * 72.27 / 72.0
 /// The LaTeX document that sets `formulas`, one tight page each, in the
 /// text colour `colorHex` (`RRGGBB`). Every formula sits in a `preview`
 /// environment in math mode — display formulas in display style — so the
-/// log reports its height, depth and width (`parsePreviewLog`). The colour
+/// log reports its height, depth and width (`parsePreviewLog`). The formula
+/// stands in an `\mbox`: bare in the paragraph, TeX would break a long one
+/// over two lines at the document's text width. The colour
 /// is set inside each environment: the active `preview` package discards
 /// everything outside them. The closing `$` stands on its own line: a `%`
 /// in a formula then comments out only the rest of its own line. T1 font
@@ -366,7 +368,7 @@ public func mathDocument(_ formulas: [MathFormula], colorHex: String) -> String 
         """
     let color = "\\color[HTML]{\(colorHex.uppercased())}"
     for f in formulas {
-        doc += "\\begin{preview}\(color)$\(f.display ? "\\displaystyle " : "")\(f.tex)\n$\\end{preview}\n"
+        doc += "\\begin{preview}\(color)\\mbox{$\(f.display ? "\\displaystyle " : "")\(f.tex)\n$}\\end{preview}\n"
     }
     doc += "\\end{document}\n"
     return doc

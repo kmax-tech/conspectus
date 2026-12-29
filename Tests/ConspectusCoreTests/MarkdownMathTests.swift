@@ -168,9 +168,10 @@ final class MarkdownMathTests: XCTestCase {
         XCTAssertTrue(doc.contains("\\usepackage[active,tightpage,lyx]{preview}\n"))
         // The colour inside each environment (outside, preview discards it);
         // the closing $ on its own line: the % comments out only its own line.
-        XCTAssertTrue(doc.contains("\\begin{preview}\\color[HTML]{4C4F69}$a_1\n$\\end{preview}\n"))
+        // In an \mbox, so TeX cannot break a long formula over two lines.
+        XCTAssertTrue(doc.contains("\\begin{preview}\\color[HTML]{4C4F69}\\mbox{$a_1\n$}\\end{preview}\n"))
         XCTAssertTrue(doc.contains(
-            "\\begin{preview}\\color[HTML]{4C4F69}$\\displaystyle \\sum x % all\n$\\end{preview}\n"))
+            "\\begin{preview}\\color[HTML]{4C4F69}\\mbox{$\\displaystyle \\sum x % all\n$}\\end{preview}\n"))
         XCTAssertFalse(doc.contains("\\begin{document}\n\\color"))
         XCTAssertTrue(doc.hasSuffix("\\end{document}\n"))
     }
