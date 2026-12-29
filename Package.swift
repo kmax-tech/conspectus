@@ -11,10 +11,13 @@ let package = Package(
     name: "conspectus",
     platforms: [.macOS(.v13)],
     dependencies: [
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.2.0"),
+        // 1.99.x is SwiftTerm's preview of 2.0 (its own release title), with
+        // breaking API changes (`getTerminal()` is gone); the upper bound keeps
+        // `swift package update` on the maintained 1.x line.
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm", "1.21.0"..<"1.99.0"),
         // Apple's Markdown parser → AST; the executable walks it into a themed
         // NSAttributedString (document-quality markdown render, no WebKit).
-        .package(url: "https://github.com/apple/swift-markdown", from: "0.4.0"),
+        .package(url: "https://github.com/apple/swift-markdown", from: "0.9.0"),
     ],
     targets: [
         // Pure, unit-testable helpers (start-dir resolution, palettes, icon

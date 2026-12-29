@@ -277,7 +277,7 @@ A toolbar on the text preview (shown only for markdown) carries a segmented **ey
 
 **Problem:** Fast mouse-wheel scrolling over the yazi pane could freeze the terminal *display*: the buffer keeps advancing (navigation works, hover events keep flowing — "navigation hat geklappt, aber die Ansicht nicht"), the app's main thread is provably idle, but SwiftTerm stops painting until something forces a redraw (a click revives it). First misattributed to the eager focus nudge — the freeze reproduced with the nudge removed.
 
-**Solution:** Band-aid until the root cause is found in SwiftTerm (1.15.0, latest release): a 1s repeating timer in `.common` run-loop modes (so it fires during scroll gestures) sets `needsDisplay` on all terminal views — GATED on wheel activity in the last 3s (local scrollWheel event monitor stamps it), so an idle app repaints nothing and App Nap stays effective. `drawRect` renders from the current buffer, so worst-case staleness is ~1s regardless of what wedged internally.
+**Solution:** Band-aid until the root cause is found in SwiftTerm (seen on 1.15.0; the insurance stays on 1.21.0, where nobody has tested whether the wedge remains): a 1s repeating timer in `.common` run-loop modes (so it fires during scroll gestures) sets `needsDisplay` on all terminal views — GATED on wheel activity in the last 3s (local scrollWheel event monitor stamps it), so an idle app repaints nothing and App Nap stays effective. `drawRect` renders from the current buffer, so worst-case staleness is ~1s regardless of what wedged internally.
 
 **Notes:** If SwiftTerm ships a display-pipeline fix, drop the insurance. The `.common` mode matters: a default-mode timer pauses during event-tracking — exactly when the wedge happens.
 
@@ -549,5 +549,5 @@ end
 - Bumping the generation before the existence check looked harmless and was not: a hover onto a dangling symlink cancelled the previous file's render, and a refresh arriving during the check pulled the preview back to the old file. Hence the separate `probeSequence` for the check and the generation only afterwards.
 - A renderer that reads the theme (`NSApp.effectiveAppearance`) off the main thread compiles fine without the checks. The listing renderers now take the palette as a parameter.
 - `MainActor.assumeIsolated` (timer, KVO and notification closures) is a runtime assertion: it crashes when the closure is called off main. Each site says why it is on main.
-- In language mode 5, a `@preconcurrency` conformance (the SwiftTerm delegate) is not checked at runtime. SwiftTerm 1.15.0 calls the delegate on the main queue by default; that is the basis, not the compiler.
+- In language mode 5, a `@preconcurrency` conformance (the SwiftTerm delegate) is not checked at runtime. SwiftTerm 1.21.0 calls the delegate on the main queue by default (`LocalProcess.init`: `dispatchQueue ?? DispatchQueue.main`); that is the basis, not the compiler.
 
