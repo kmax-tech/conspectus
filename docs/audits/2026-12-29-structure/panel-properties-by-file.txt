@@ -1,0 +1,104 @@
+1|lastWheelActivity|Panel 
+1|listingGen|Panel 
+1|listingGenLock|Panel 
+2|activeNotePinned|Notes Panel 
+2|autoNoteBuffers|Notes Panel 
+2|batPath|Panel Preview 
+2|cheatPanel|CheatSheet Panel 
+2|cheatSearch|CheatSheet Panel 
+2|cheatText|CheatSheet Panel 
+2|contextMenuPath|ContextMenu Panel 
+2|focusBorderWidth|Focus Panel 
+2|focusObservation|Layout Panel 
+2|hintBar|Layout Panel 
+2|hintStateText|Layout Panel 
+2|hintText|Layout Panel 
+2|lastFocusedTerm|Focus Panel 
+2|lastPreviewMtime|Panel Preview 
+2|lazycvsCommand|Panel Terminal 
+2|lazycvsFollowedDir|Panel Terminal 
+2|lazycvsFollowFD|Panel Terminal 
+2|lazygitCommand|Panel Terminal 
+2|listingClick|Panel Preview 
+2|listingSort|Panel Preview 
+2|menuCopyPending|ContextMenu Panel 
+2|middleTerm|Focus Panel 
+2|minPane|Layout Panel 
+2|minTermHeight|Layout Panel 
+2|paneResizeStep|Layout Panel 
+2|parentColumnHandles|Panel ParentColumn 
+2|parentColumns|Panel ParentColumn 
+2|parentColumnWanted|Panel ParentColumn 
+2|pdfBar|Panel PDFBar 
+2|pdfLoadedMtime|Panel Preview 
+2|pdfPageLabel|Panel PDFBar 
+2|pdfRecolored|Panel PDFBar 
+2|pdfZoomLabel|Panel PDFBar 
+2|pendingContextMenu|ContextMenu Panel 
+2|pendingPDFPage|Panel Preview 
+2|previewButton|Layout Panel 
+2|previewWatchTimer|Panel Preview 
+2|remoteInFlight|Panel VCSBar 
+2|selectionConsumer|ContextMenu Panel 
+2|servicesMenu|ContextMenu Panel 
+2|skipDirsLock|Panel Preview 
+2|skipDirsStore|Panel Preview 
+2|skipProbeQueue|Panel Preview 
+2|splitButton|Layout Panel 
+2|synctexPath|EditorLine Panel 
+2|vcsBarText|Panel VCSBar 
+2|yaPath|Panel Preview 
+2|yaziRestartArmedUntil|Panel Terminal 
+2|yaziRethemeDeadline|Panel Terminal 
+2|yaziRethemeRetry|Panel Terminal 
+2|yaziRethemeRetryInterval|Panel Terminal 
+2|yaziRethemeTimeout|Panel Terminal 
+3|editorLine|EditorLine Panel Preview 
+3|editorLineLookedUp|EditorLine Panel Preview 
+3|editorPane|Focus Layout Panel 
+3|lastEditorNotePush|Layout Notes Panel 
+3|lastTextPath|Mounts Panel Preview 
+3|lastTopTerm|Focus History Panel 
+3|mathTypesetter|Panel Preview Print 
+3|mdSegment|Layout Panel Preview 
+3|minPaneAreaHeight|Layout main Panel 
+3|noteButton|Notes Panel PDFBar 
+3|outerSplit|Layout Panel Terminal 
+3|pdfOfSource|EditorLine Focus Panel 
+3|pinMenuItem|Layout Panel Preview 
+3|previewFocusRing|Focus Layout Panel 
+3|termPanelHeight|Mounts Panel Terminal 
+3|textBar|Layout Panel Preview 
+3|textContent|EditorLine Panel Preview 
+3|vcsBar|Layout Panel VCSBar 
+3|yaziListTop|Panel ParentColumn Preview 
+3|yaziRethemeNote|Layout Panel Terminal 
+3|yaziRethemePending|Layout Panel Terminal 
+3|yaziRethemeRefusals|Layout Panel Terminal 
+4|activeNote|Focus Notes Panel Preview 
+4|bottomPane|Focus Layout Panel Terminal 
+4|bottomTerm|Focus Layout Panel Terminal 
+4|folderText|ContextMenu Layout Panel Preview 
+4|markdownRender|Layout Panel Preview Print 
+4|nvimPath|Focus Layout Notes Panel 
+4|term2Pane|Focus Layout Panel Terminal 
+4|termPadding|Layout Panel Preview Terminal 
+4|termPane|Focus Layout Panel Terminal 
+4|textScroll|EditorLine Layout Panel Preview 
+4|yankState|ContextMenu Layout Panel Preview 
+5|editorTerm|Focus Layout Notes Panel Terminal 
+5|imageView|Focus Layout Panel Preview VCSBar 
+5|previewPinned|EditorLine Focus Layout Panel Preview 
+6|folderScroll|ContextMenu Layout Mounts Panel Preview VCSBar 
+6|pdfPane|Focus Layout Panel PDFBar Preview VCSBar 
+6|pdfView|EditorLine Focus Notes Panel PDFBar Preview 
+6|textPane|EditorLine Focus Layout Panel Preview VCSBar 
+6|textView|CheatSheet EditorLine Focus Layout Panel Preview 
+7|lastPath|ContextMenu EditorLine History Panel Preview Print Terminal 
+7|previewAttached|ContextMenu EditorLine Focus Layout Panel Preview VCSBar 
+7|rightContainer|ContextMenu Focus Layout Panel PDFBar Preview VCSBar 
+7|term2|ContextMenu Focus History Layout Panel ParentColumn Terminal 
+9|term|ContextMenu Focus History Layout main Panel ParentColumn Preview Terminal 
+12|split|CheatSheet History Layout main MarkdownRender Mounts Notes Panel ParentColumn Preview Print Terminal 
+16|preview|Appearance CheatSheet ContextMenu EditorLine Focus History Layout main MarkdownRender Mounts Notes Panel PDFBar Preview Print VCSBar 
+16|window|Appearance CheatSheet ContextMenu Focus History Icon Layout main Mounts Notes Panel ParentColumn Preview Print Terminal VCSBar 
