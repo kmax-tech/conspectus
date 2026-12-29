@@ -34,7 +34,7 @@ You can add or remove the editor in an existing window with **⌘I**. Quitting N
 | Ask for the cursor line of a note (same helper) | The rendered note, scrolled to that paragraph. |
 | Pin the preview with ⌘P | The pinned file until you press ⌘P again. |
 
-Opening a text file with `o` or Enter sends it to the same middle editor as another buffer (an open file in Neovim). PDFs and images use yazi's normal opener when opened explicitly; moving onto them is enough for the native preview.
+Once your yazi keymap binds them (see the [handbook](handbook.md#keys-your-keymaptoml-binds)), opening a text file with `o` or Enter sends it to the same middle editor as another buffer (an open file in Neovim). PDFs and images use yazi's normal opener when opened explicitly; moving onto them is enough for the native preview.
 
 ## Two pins with different jobs
 

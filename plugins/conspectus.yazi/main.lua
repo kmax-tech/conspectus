@@ -3,7 +3,7 @@
 -- bin/conspectus; the user's own yazi config is never touched, and no
 -- external binaries are needed.
 --
--- Six jobs:
+-- Seven jobs:
 --   1. Preview coupling: every hover writes the hovered path to the FIFO the
 --      app hands us via $QLPEEK_FIFO, preceded by the tab's sort preference
 --      as `@SORT:<by>:<reverse>:<dir_first>` (the app's folder listing
@@ -37,6 +37,10 @@
 --   6. Automount: a cd into a mount point from the launcher's automount file
 --      has the launcher check it and mount it again when it is missing or
 --      dead (`conspectus automount`); the verdict shows as a notification.
+--   7. Layout and lazycvs: the tab bar sits above the path bar
+--      (`install_tabs_on_top`), and the app learns where the list starts
+--      (`@LIST_TOP:`); `E C` opens lazycvs for the hovered item in the app's
+--      terminal panel (`@LAZYCVS:`).
 
 local M = {}
 
@@ -797,10 +801,10 @@ function M:setup()
 	end
 end
 
--- Navigation entry point, in two modes — both decide "directory?" from the
--- HOVERED item, never the selection, so a pending copy/cut can't hijack
+-- Plugin entry point, in three modes. The two navigation modes decide
+-- "directory?" from the HOVERED item, never the selection, so a pending copy/cut can't hijack
 -- navigation (a shell `[ -d "$1" ]` test cannot: "$1" is the first SELECTED
--- file). A directory is entered in both modes; they differ on a FILE:
+-- file). A directory is entered in both; they differ on a FILE:
 --
 --   (no arg)  `l` / `→`: nothing to "enter", so move keyboard focus into the
 --             preview pane (`@FOCUS_PREVIEW`; `h`/`←` there returns to yazi).

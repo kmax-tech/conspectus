@@ -12,6 +12,7 @@ import ConspectusShield
 //   Panel+Preview.swift      FIFO reader, preview routing (text/image/PDF/QL), folder listing
 //   Panel+PDFBar.swift       the control strip above the PDF preview
 //   Panel+Notes.swift        PDF companion notes, ide auto-follow, nvim RPC
+//   Panel+EditorLine.swift   the preview follows the editor's cursor line (SyncTeX for TeX)
 //   Panel+Print.swift        ⌥⌘P — print what the preview renders
 //   Panel+Terminal.swift     bottom terminal panel, lazycvs, yazi re-theme, process lifecycle
 //   Panel+VCSBar.swift       the VCS line above a previewed file (CVS revision / git commit, current?)
@@ -19,6 +20,7 @@ import ConspectusShield
 //   Panel+History.swift      Go menu: back/forward, enclosing folder, reveal, tabs
 //   Panel+ContextMenu.swift  right-click file menu, ⌘C copies the file, Services
 //   Panel+CheatSheet.swift   shortcut bar content and the ⌘K panel
+//   Panel+Mounts.swift       ⇧⌘K: network mounts, probe, mount and unmount
 
 @MainActor final class Panel: NSObject, NSApplicationDelegate, @preconcurrency LocalProcessTerminalViewDelegate, NSSplitViewDelegate,
                    NSTextViewDelegate, NSSearchFieldDelegate {
@@ -330,9 +332,9 @@ import ConspectusShield
     /// nil when no click is pending. Main thread only.
     var listingClick: ListingClick?
 
-    /// Minimum pane extent (width in the horizontal split, height of the pane
-    /// area in the outer split) — window resizes and divider drags must not
-    /// collapse a pane.
+    /// Minimum pane width in the horizontal split — window resizes and
+    /// divider drags must not collapse a pane. The outer split's floor for
+    /// the pane area is `minPaneAreaHeight`.
     let minPane: CGFloat = 300
     /// How far ⌃⌘←/→ move a divider per keystroke (points).
     let paneResizeStep: CGFloat = 60

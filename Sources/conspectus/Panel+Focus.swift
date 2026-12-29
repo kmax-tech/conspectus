@@ -4,7 +4,7 @@ import SwiftTerm
 import ConspectusCore
 
 // Keyboard focus: cycling with ⌥-arrows, focus-by-intent for the preview,
-// the subtle focus border, and restoration after app switches.
+// the thin accent-coloured focus border, and restoration after app switches.
 
 /// A preview view with focus-by-intent: it takes the keyboard only while
 /// `allowFocus` is set (⌥→, a click, `l` on a file), and `h`/← hand it back
@@ -416,7 +416,7 @@ extension Panel {
         for (view, focused) in targets {
             view.wantsLayer = true
             // A pinned preview always wears a distinct (yellow) border — it
-            // overrides the subtle focus gray so the pinned state reads at a
+            // overrides the accent focus border so the pinned state reads at a
             // glance, focused or not.
             if view === previewFocusRing && previewPinned {
                 view.layer?.borderWidth = 2

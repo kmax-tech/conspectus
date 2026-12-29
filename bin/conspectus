@@ -1,10 +1,13 @@
 #!/bin/bash
 # conspectus launcher — yazi + live Quick Look preview.
-#   conspectus [path]         # start dir = path or $HOME; a FILE path starts
+#   conspectus [path]         # start dir = path, else the last folder, else $HOME; a FILE path starts
 #                             # in its parent with the cursor on the file
 #                             # (used by indago's M-o "open in conspectus")
 #   conspectus split [path]   # two yazi panes (dual-pane copy via cross-yank)
 #   conspectus triple [path]  # two yazi panes + preview following the active one
+#   conspectus ide [path]     # yazi | nvim | preview
+#   conspectus mount | automount <mount point>   # see usage() below
+#   conspectus --help
 #   conspectus ssh [--sudo] <host>[:<path>]
 #   conspectus '/ssh:<host>|sudo:root@<host>:<path>'   # TRAMP spelling
 #                             # a remote machine through an sshfs mount,
@@ -59,7 +62,8 @@ usage() {
   cat <<'USAGE'
 usage: conspectus [mode] [path]
 
-  conspectus [path]            yazi + preview; start in path (default: home),
+  conspectus [path]            yazi + preview; start in path (default: the
+                               last folder and tabs, else home),
                                a file path starts in its folder on that file
   conspectus split [path]      two yazi panes (also: -s)
   conspectus triple [path]     two yazi panes + preview

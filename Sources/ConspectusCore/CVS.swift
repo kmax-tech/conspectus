@@ -8,8 +8,10 @@ import Foundation
 // The status is read from the working copy alone — `CVS/Entries`, its
 // pending `CVS/Entries.Log`, mtimes and the cvsignore lists — never from the
 // server: that is what makes it cheap enough to run on every directory yazi
-// enters. What it therefore cannot see: a newer revision on the server
-// ("needs update"), and the server-side `CVSROOT/cvsignore`.
+// enters. What it therefore cannot see: the server-side `CVSROOT/cvsignore`,
+// and a newer revision on the server — that is the second half of this
+// file, the server check behind the `U` sign (`parseCVSDryRun`,
+// `CVSRemoteResult`, its cache), run only on request and cached.
 
 /// The CVS working directory a right-clicked item belongs to: the item
 /// itself when it is a directory, else its parent — returned only when that

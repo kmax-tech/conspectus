@@ -1,7 +1,7 @@
 # The repo's bar, run on every push and pull request (CLAUDE.md, "Build &
 # verify"): swift build warning-free, swift test green, plus a syntax check
-# of the two scripts the compiler never sees (the bash launcher, the Lua
-# plugin). macOS only — the app is AppKit, SwiftTerm needs it.
+# of the scripts the compiler never sees (the bash launcher, the two Lua
+# plugins). macOS only — the app is AppKit, SwiftTerm needs it.
 name: ci
 
 on:

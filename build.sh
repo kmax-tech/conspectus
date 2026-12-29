@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build conspectus (release). First run fetches SwiftTerm via SPM.
+# Build conspectus (release). First run fetches the dependencies (SwiftTerm, swift-markdown) via SPM.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")" && pwd)"
 cd "$REPO"

@@ -56,6 +56,7 @@ The entries remain in their existing order so references from code and older not
 - [2026-11-12 — Dragging the edge of a column that yazi draws](#2026-11-12--dragging-the-edge-of-a-column-that-yazi-draws)
 - [2026-10-20 — A blocking yazi shell must not trigger a pane resize](#2026-10-20--a-blocking-yazi-shell-must-not-trigger-a-pane-resize)
 - [2026-11-25 — A `U` sign outlived the update that fetched the file](#2026-11-25--a-u-sign-outlived-the-update-that-fetched-the-file)
+- [2026-12-06 — CVS update had two homes: a zsh script here and Go code in lazycvs](#2026-12-06--cvs-update-had-two-homes-a-zsh-script-here-and-go-code-in-lazycvs)
 - [2026-10-18 — CVS status without the server: compare strings, read markers](#2026-10-18--cvs-status-without-the-server-compare-strings-read-markers)
 - [2026-10-11 — Right-click menu in a terminal pane: ask yazi which row that was](#2026-10-11--right-click-menu-in-a-terminal-pane-ask-yazi-which-row-that-was)
 - [2026-10-11 — Automatic yazi re-theme: wait for idle, address panes by peer](#2026-10-11--automatic-yazi-re-theme-wait-for-idle-address-panes-by-peer)
@@ -219,7 +220,7 @@ Gotcha: NSSplitView's `setPosition`/delegate layout silently gave a programmatic
 
 **Problem:** After switching to an editor launched out of yazi (E c → VS Code) and back, hjkl/arrows went dead while mouse-wheel scrolling kept working — the QLPreviewView had silently become first responder (scroll events need no key focus, key events do). Yet a *deliberately* focused preview is useful: Quick Look natively takes arrows/PgUp/Space.
 
-**Solution:** Three pieces. (1) `IntentFocusPreviewView.allowFocus` — the preview refuses first-responder status except during the explicit ⌘⌥→ command; KVO on `window.firstResponder` revokes the permission when focus moves away. (2) `applicationDidBecomeActive` restores the last-focused terminal if reactivation left focus on a non-terminal. (3) A subtle gray border (fg at 25% alpha) marks the focused pane, shown only when more than one focusable pane exists.
+**Solution:** Three pieces. (1) `IntentFocusPreviewView.allowFocus` — the preview refuses first-responder status except during the explicit ⌘⌥→ command; KVO on `window.firstResponder` revokes the permission when focus moves away. (2) `applicationDidBecomeActive` restores the last-focused terminal if reactivation left focus on a non-terminal. (3) A subtle gray border (fg at 25% alpha; today a thin accent-blue border, `chromeAccentColor`) marks the focused pane, shown only when more than one focusable pane exists.
 
 **Notes:** The KVO observation is the single source of truth for border updates — mouse clicks change first responder without any of our code running, so per-call-site updates would miss them. `updateTitle()` also repaints borders because attach/detach changes the target set without a first-responder change.
 
@@ -295,7 +296,7 @@ A toolbar on the text preview (shown only for markdown) carries a segmented **ey
 
 **Problem:** Every folder/file click in the preview listing spawned `zsh -lc "ya pub-to …"` — the login shell exists only because the app inherits no useful PATH (Spotlight/Hammerspoon launch) and must find `ya`. Measured: the shell costs ~130ms+ warm (worse cold / with a heavy zprofile), the actual `ya pub-to` broadcast ~10ms. Nothing was broken, so the ~10x overhead was silent — clicks just felt laggy.
 
-**Solution:** Resolve `ya` once at startup (`resolveYaPath`, background login shell), cache the path, spawn `ya` directly per click with real argv (which also removed the env-var quoting detour). Shell fallback stays only for "not resolved yet / ya missing", with a warning.
+**Solution:** Resolve `ya` once at startup (then `resolveYaPath`, today `resolveOnLoginPath`; background login shell), cache the path, spawn `ya` directly per click with real argv (which also removed the env-var quoting detour). Shell fallback stays only for "not resolved yet / ya missing", with a warning.
 
 **Notes:** General rule: the no-PATH problem makes `zsh -lc` tempting for any CLI call — fine for one-off/startup work (`launch()` legitimately uses a login shell for the terminal panes), never per user action. Resolve the binary once instead.
 
@@ -413,7 +414,7 @@ end
 
 **Problem:** `sshfs host:/ mnt` (sshfs 2.x, macFUSE 5.3) mounts fine but then prints `fuse: daemonize requested after mount started; continuing in foreground` and blocks — a launcher that runs it and then starts the app hangs before the app ever opens.
 
-**Solution:** `conspectus ssh` runs `sshfs -f … &` and polls `mount` until the mount point is listed, aborting if the sshfs process dies first. Unmounting on quit (`umount`) ends sshfs by itself.
+**Solution:** `conspectus ssh` runs `sshfs -f … &` and polls `mount` until the mount point is listed, aborting if the sshfs process dies first. (Since 2026-11-05 the poll asks `conspectus --mount-table` instead of `mount`, see that entry.) Unmounting on quit (`umount`) ends sshfs by itself.
 
 **Gotchas:** tested without a network by pointing sshfs's `ssh` at a fake one on `PATH` that execs `/usr/libexec/sftp-server` for the `-s sftp` subsystem call — the whole mount path, locally. macFUSE prints one `MFChannelSendMessage … Socket is not connected` line at unmount; noise, not an error.
 
