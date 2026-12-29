@@ -765,7 +765,7 @@ extension Panel {
         updateTitle()
         // A previewed PDF may already carry a resolved note — bring it into
         // the fresh editor (openInEditor retries while nvim is still starting).
-        lastEditorNotePush = nil
+        noteFollow.editorOpened()
         pushNoteToEditor()
     }
 

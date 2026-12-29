@@ -10,7 +10,7 @@ import ConspectusCore
 
 extension Panel {
     /// Resolve the previewed PDF's note off the main thread; on main — if this
-    /// is still the newest preview request — publish it: `activeNote`, the toolbar icon
+    /// is still the newest preview request — publish it: `noteFollow`, the toolbar icon
     /// (including the pin state asked from nvim), and the ide auto-follow.
     /// Side effects: filesystem walk + optional nvim query off-thread,
     /// state + UI updates and a possible nvim push on main.
@@ -33,8 +33,7 @@ extension Panel {
             guard self.isCurrentPreview(gen) else { return }
             DispatchQueue.main.async {
                 guard self.isCurrentPreview(gen) else { return }
-                self.activeNote = note.map { (pdf: path, note: $0) }
-                self.activeNotePinned = pinned
+                self.noteFollow.resolved(pdf: path, note: note, pinned: pinned)
                 self.updateNoteButton()
                 self.pushNoteToEditor()
                 if let n = note { logEvent("note resolved \(path) -> \(n)") }
@@ -48,9 +47,9 @@ extension Panel {
     /// :bd in nvim releases it).
     func updateNoteButton() {
         guard let b = noteButton else { return }
-        let (symbol, tip): (String, String) = activeNotePinned
+        let (symbol, tip): (String, String) = noteFollow.pinned
             ? ("pin.fill", "Note pinned — n / click unpins (also :ConspectusUnpin in nvim)")
-            : (activeNote != nil
+            : (noteFollow.active != nil
                 ? ("note.text", "Open + pin the note in the editor (n)")
                 : ("note.text.badge.plus", "Create the note (n) — <name>.md next to the PDF"))
         b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip) ?? b.image
@@ -66,16 +65,14 @@ extension Panel {
     /// pile up a buffer per PDF. Notes opened explicitly (`n`/toolbar) and
     /// anything with unsaved changes are never touched.
     func pushNoteToEditor() {
-        guard editorTerm != nil, let note = activeNote?.note, note != lastEditorNotePush else { return }
-        lastEditorNotePush = note
-        autoNoteBuffers.insert(note)
+        guard editorTerm != nil, let note = noteFollow.nextAutoPush() else { return }
         // `while`: a stale auto-push dies as soon as a newer note took over —
         // during nvim's boot several retry chains overlap, and without the
         // guard an OLD note could land last and hijack the window. The GC of
         // older auto-notes rides INSIDE the same delivery transaction
         // (sweepStale), so no interleaving can leave one behind.
         openInEditor(note, focus: false, sweepStale: true,
-                     while: { [weak self] in self?.lastEditorNotePush == note })
+                     while: { [weak self] in self?.noteFollow.isLatestPush(note) == true })
     }
 
     /// Vimscript single-quoted string literal for `s`.
@@ -91,16 +88,16 @@ extension Panel {
     /// reach, so `n` while cycling collects notes in the buffer list.
     @objc func openPDFNote() {
         guard let pdf = pdfView.document?.documentURL?.path else { NSSound.beep(); return }
-        let target = activeNote?.note ?? defaultNotePath(for: pdf)
+        let target = noteFollow.active?.note ?? defaultNotePath(for: pdf)
         // TOGGLE, not one-way: the button is also how the FIRST note gets
         // opened (it bootstraps the editor pane), so without the unpin arm
         // that bootstrap click would silently pin note #1 forever — the
         // "first buffer sticks" trap. Mirrors ⌘P on the preview.
-        if activeNotePinned {
+        if noteFollow.pinned {
             unpinNoteBuffer(target)
             return
         }
-        activeNotePinned = true   // optimistic — the delivery sets b:conspectus_pinned
+        noteFollow.pinned = true   // optimistic — the delivery sets b:conspectus_pinned
         updateNoteButton()
         logEvent("note pinned \(target)")
         // Auto-follow already has this note on screen → a pure pin: keep the
@@ -108,8 +105,8 @@ extension Panel {
         // A note not yet in nvim (fresh create, fresh pane, or no editor
         // follow) is opened to be written in → focus moves to the editor.
         // Decided BEFORE addEditorPane: its own auto-push sets
-        // lastEditorNotePush to this very note, which would mask the fresh open.
-        let alreadyShown = editorTerm != nil && target == lastEditorNotePush
+        // the last push to this very note, which would mask the fresh open.
+        let alreadyShown = editorTerm != nil && noteFollow.isLatestPush(target)
         if editorTerm == nil { addEditorPane() }
         openInEditor(target, focus: !alreadyShown, sweepStale: true, markPinned: true)
     }
@@ -142,7 +139,7 @@ extension Panel {
         // single source of truth for the pin) — never discards work. Exact
         // name comparison (index over getbufinfo names), NOT bufnr(): bufnr
         // falls back to partial matching and could hit an unrelated buffer.
-        let stale = sweepStale ? autoNoteBuffers.subtracting([path]).sorted() : []
+        let stale = sweepStale ? noteFollow.staleAutoBuffers(delivering: path) : []
         let staleList = "[" + stale.map(vimQuote).joined(separator: ",") + "]"
         let sweep = stale.isEmpty ? "''"
             : "execute(join(map(filter(getbufinfo(), "
@@ -190,7 +187,7 @@ extension Panel {
     /// nothing to unpin. Side effects: one nvim client off-thread; toolbar
     /// icon update on main.
     func unpinNoteBuffer(_ path: String) {
-        activeNotePinned = false
+        noteFollow.pinned = false
         updateNoteButton()
         logEvent("note unpinned \(path)")
         guard editorTerm != nil, let nvim = nvimPath else { return }

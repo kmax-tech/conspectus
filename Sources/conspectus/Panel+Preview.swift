@@ -572,7 +572,7 @@ extension Panel {
     /// The list cover (folder, ⌘L page, mount list, a "no preview" note) is
     /// not about one file, so the per-file VCS strip goes with it.
     /// Main thread only. Side effects: `cover`, the covers' visibility, the
-    /// VCS strip; leaving the PDF clears `activeNote`.
+    /// VCS strip; leaving the PDF drops its companion note.
     func showCover(_ shown: PreviewCover) {
         cover = shown
         folderScroll?.isHidden = shown != .list
@@ -582,10 +582,7 @@ extension Panel {
         if shown == .list { setVCSBarVisible(false) }
         // The companion note belongs to a PDF on screen: a folder, the ⌘L
         // page or the mount list end it as much as another file does.
-        if shown != .pdf, activeNote != nil {
-            activeNote = nil
-            updateNoteButton()
-        }
+        if shown != .pdf, noteFollow.previewMoved(to: nil) { updateNoteButton() }
     }
 
     /// Route a settled file hover to the right preview. Priority, all covering
@@ -598,10 +595,7 @@ extension Panel {
         updateVCSBar(for: path, generation: gen)   // "is this the current version?" above the file
         // A different file replaces the previewed PDF → its note is no longer
         // the active one (the PDF branch below re-resolves for a new PDF).
-        if activeNote != nil, activeNote?.pdf != path {
-            activeNote = nil
-            updateNoteButton()
-        }
+        if noteFollow.previewMoved(to: path) { updateNoteButton() }
         // Size cap: don't hand any renderer a file big enough to wedge it
         // (hundreds of MB of JSON, a giant log) — show a note instead.
         if previewMaxBytes > 0,

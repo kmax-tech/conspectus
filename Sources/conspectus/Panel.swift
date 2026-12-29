@@ -61,27 +61,11 @@ import ConspectusShield
     var pdfPageLabel: NSTextField!
     var pdfZoomLabel: NSTextField!
     var pdfRecolored = false
-    /// The companion note of the currently previewed PDF (perlege's lookup):
-    /// set async by `resolveNoteAsync` when a PDF previews, cleared when the
-    /// preview moves to anything else (`requestFilePreview`, `showCover`). Drives the note toolbar button and the
-    /// ide auto-follow (hover a PDF → its note opens in nvim), and is the echo
-    /// guard: nvim re-announcing this note must not steal the preview off the
-    /// PDF. Main thread only.
-    var activeNote: (pdf: String, note: String)?
-    /// Note the ide editor was last asked to open — dedup so re-hovers of the
-    /// same PDF don't spam nvim with --remote calls. Main thread only.
-    var lastEditorNotePush: String?
-    /// Whether the active note's buffer is pinned (b:conspectus_pinned in
-    /// nvim — THE source of truth, so :ConspectusUnpin works there without a
-    /// second state to drift). This mirror only drives the toolbar icon;
-    /// refreshed on every PDF hover, set optimistically on ⌘N. Main thread only.
-    var activeNotePinned = false
-    /// Every note the auto-follow ever pushed — the GC sweeps THIS set (minus
-    /// current/pinned), not just the immediately previous note: while a fresh
-    /// nvim boots, delivery retries race and a push can land out of order,
-    /// which would otherwise leave the first note stuck in the buffer list
-    /// forever. Paths only, tiny; stale entries are no-ops. Main thread only.
-    var autoNoteBuffers: Set<String> = []
+    /// The previewed PDF's companion note, its pin mirror, and what the ide
+    /// editor's auto-follow has sent (`NoteFollow`, ConspectusCore). Set when
+    /// a PDF's note lookup answers (`resolveNoteAsync`), dropped when the
+    /// preview moves on (`requestFilePreview`, `showCover`). Main thread only.
+    var noteFollow = NoteFollow()
     /// Toolbar button in the PDF bar: opens the note (or a fresh sibling note)
     /// in the ide editor; its icon mirrors whether a note exists.
     var noteButton: NSButton!

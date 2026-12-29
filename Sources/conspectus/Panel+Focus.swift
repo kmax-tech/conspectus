@@ -383,7 +383,7 @@ extension Panel {
     ///    → that PDF, as long as the file is still there.
     /// Side effects: none beyond one existence check for case 2.
     func previewTarget(forEditorFile path: String) -> String {
-        if let a = activeNote, path == a.note { return a.pdf }
+        if let pdf = noteFollow.pdf(forEditorFile: path) { return pdf }
         if let pdf = pdfOfSource[path], FileManager.default.fileExists(atPath: pdf) { return pdf }
         return path
     }
