@@ -96,6 +96,13 @@ extension Panel {
                     } else if s.hasPrefix(editorFilePrefix) {
                         let path = String(s.dropFirst(editorFilePrefix.count))
                         DispatchQueue.main.async { self?.editorFileHover(path) }
+                    } else if s.hasPrefix(editorLinePrefix) {
+                        let body = String(s.dropFirst(editorLinePrefix.count))
+                        guard let cursor = parseEditorLineMessage(body) else {
+                            warn("conspectus: malformed @EDITOR_LINE FIFO message '\(body)' — ignored")
+                            continue
+                        }
+                        DispatchQueue.main.async { self?.editorLineArrived(cursor) }
                     } else if s.hasPrefix(pdfPagePrefix) {
                         let body = String(s.dropFirst(pdfPagePrefix.count))
                         guard let hover = parsePDFPageMessage(body) else {
@@ -381,6 +388,9 @@ extension Panel {
             // A page request belongs to ONE file: a hover elsewhere drops it,
             // a hover onto the same file (yazi's reveal after a pick) keeps it.
             if self.pendingPDFPage?.path != path { self.pendingPDFPage = nil }
+            // The editor's cursor line likewise belongs to the file it is
+            // shown in; a re-render of that file keeps it.
+            if let cursor = self.editorLine, (cursor.pdf ?? cursor.source) != path { self.editorLine = nil }
             if dir {
                 self.showFolder(path, generation: gen)
             } else {
@@ -577,17 +587,32 @@ extension Panel {
             // while the .md next to it was shown must not hand back the old
             // pages when the hover returns.
             let mtime = fileMtime(path)
-            if pdfView.document?.documentURL != url || pdfLoadedMtime != mtime {
+            let loaded = pdfView.document?.documentURL != url || pdfLoadedMtime != mtime
+            if loaded {
                 logEvent("requestPDFPreview \(path)")
+                // The same file rebuilt (latexmk) stays on the page being
+                // read; a different file starts at page 1 (PDFKit otherwise
+                // keeps the previous scroll offset in continuous mode).
+                var pageIndex = 0
+                if let old = pdfView.document, old.documentURL == url, let current = pdfView.currentPage {
+                    pageIndex = old.index(for: current)
+                }
                 let document = PDFDocument(url: url)
                 if let document = document { lockFormFields(in: document) }
                 pdfView.document = document
                 pdfLoadedMtime = mtime
-                // New document: start at page 1 (PDFKit otherwise keeps the
-                // previous scroll offset in continuous mode / on reload).
-                if let first = pdfView.document?.page(at: 0) { pdfView.go(to: first) }
+                if let document = document, document.pageCount > 0,
+                   let page = document.page(at: min(pageIndex, document.pageCount - 1)) {
+                    pdfView.go(to: page)
+                }
             }
             goToPendingPDFPage(for: path)
+            // After the page jump, so the line's mark is not cleared by it.
+            // Only for a fresh document or a fresh line: a bare re-hover of
+            // the PDF must not pull the reader back to the cursor.
+            if let cursor = editorLine, cursor.pdf == path, loaded || !editorLineShown {
+                showEditorLineInPDF(cursor)
+            }
             updatePDFBar()
             resolveNoteAsync(for: path, generation: gen)   // companion note → toolbar + ide follow
             hideAllCovers()
@@ -634,6 +659,10 @@ extension Panel {
     /// requestFilePreview. Dedup: if the view already shows this path, skip.
     func showTextPreview(_ path: String, generation gen: Int) {
         if !textPane.isHidden, lastTextPath == path { return }
+        // A re-render of the file already on screen (save, mode toggle) keeps
+        // its place; a different file starts at the top.
+        let keepsPlace = textContent?.path == path
+        if !keepsPlace { textContent = nil }
         logEvent("showTextPreview \(path)")
         hideAllCovers()
         textPane.isHidden = false   // cover the always-alive QL view
@@ -658,9 +687,12 @@ extension Panel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let attr: NSAttributedString
+            var anchors: [LineAnchor]? = nil
             if renderMd, let text = readTextLeniently(path) {
                 logEvent("textPreview via markdown-render \(path)")
-                attr = MarkdownRenderer(palette: pal).render(text)
+                let rendered = MarkdownRenderer(palette: pal).render(text)
+                attr = rendered.text
+                anchors = rendered.anchors
             } else if let bat = bat, let text = readTextLeniently(path),
                       let ansi = self.runBat(bat, theme: theme, path: path, text: text) {
                 logEvent("textPreview via bat (source) \(path)")
@@ -677,8 +709,20 @@ extension Panel {
                 // Cap the measure for rendered prose only — source keeps the
                 // file's own line breaks and must not be squeezed.
                 self.textView.maxMeasure = renderMd ? mdMeasurePoints() : 0
+                let place = self.textScroll.contentView.bounds.origin
                 self.textView.textStorage?.setAttributedString(attr)
-                self.textView.scroll(NSPoint.zero)
+                self.textContent = TextPreviewContent(path: path, anchors: anchors)
+                // Where the view lands: 1. on the editor's cursor line when
+                // it reported one for this file, 2. where it was when the
+                // same file is re-rendered, 3. at the top for a new file.
+                if let cursor = self.editorLine, cursor.pdf == nil, cursor.source == path {
+                    self.showEditorLineInText(cursor, indicate: false)
+                } else if keepsPlace {
+                    self.textView.layoutManager?.ensureLayout(for: self.textView.textContainer!)
+                    self.textView.scroll(place)
+                } else {
+                    self.textView.scroll(NSPoint.zero)
+                }
             }
         }
     }
@@ -949,6 +993,14 @@ extension Panel {
 func readTextLeniently(_ path: String) -> String? {
     guard let data = FileManager.default.contents(atPath: path) else { return nil }
     return decodeText(data)
+}
+
+/// What the text preview's view holds: the file at `path` and, for a rendered
+/// markdown note, where each source line's block starts in the rendered text
+/// (`anchors`; nil for a source listing, which shows the file's own lines).
+struct TextPreviewContent {
+    let path: String
+    let anchors: [LineAnchor]?
 }
 
 /// A folder-listing row a single click revealed, remembered for the

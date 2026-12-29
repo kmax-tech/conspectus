@@ -366,14 +366,23 @@ extension Panel {
             DispatchQueue.main.async {
                 guard let self = self,
                       self.window.firstResponder === self.editorTerm else { return }  // still editing
-                // Editing the previewed PDF's own note: keep (or restore) the
-                // PDF on the right — mirroring the note the editor already
-                // shows would be pointless, and this is what stops the
-                // note-follow and editor-follow features fighting each other.
-                if let a = self.activeNote, path == a.note { self.update(a.pdf); return }
-                self.update(path)
+                self.update(self.previewTarget(forEditorFile: path))
             }
         }
+    }
+
+    /// What the preview shows while the editor is on `path`: normally that
+    /// file. Two exceptions keep a PDF on the right instead, because
+    /// mirroring the text the editor already shows would be pointless:
+    /// 1. the previewed PDF's own note → that PDF (this is also what stops
+    ///    the note-follow and editor-follow features fighting each other);
+    /// 2. a TeX source whose cursor line was shown in a PDF (`pdfOfSource`)
+    ///    → that PDF, as long as the file is still there.
+    /// Side effects: none beyond one existence check for case 2.
+    func previewTarget(forEditorFile path: String) -> String {
+        if let a = activeNote, path == a.note { return a.pdf }
+        if let pdf = pdfOfSource[path], FileManager.default.fileExists(atPath: pdf) { return pdf }
+        return path
     }
 
     /// A file became active in the editor's nvim (BufEnter push over the FIFO).
@@ -381,12 +390,10 @@ extension Panel {
     /// the preview. Goes through `update`, so pin and the mtime watch still apply.
     func editorFileHover(_ path: String) {
         guard window.firstResponder === editorTerm else { return }
-        // Switching (back) to the previewed PDF's note keeps the PDF on the
-        // right — same guard as in previewEditorCurrentFile. Note that the
-        // auto-follow push itself echoes here too (nvim's BufEnter fires on
-        // --remote), but dies at the focus guard above: yazi is focused then.
-        if let a = activeNote, path == a.note { update(a.pdf); return }
-        update(path)
+        // The auto-follow push of a PDF's note echoes here too (nvim's
+        // BufEnter fires on --remote), but dies at the focus guard above:
+        // yazi is focused then.
+        update(previewTarget(forEditorFile: path))
     }
 
     /// Thin accent border on the focused pane — shown only while more than

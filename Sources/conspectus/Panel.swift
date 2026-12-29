@@ -183,6 +183,31 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// Used to drive the ide editor's RPC server directly (⌥-arrow split
     /// handoff) without paying a login shell per keystroke. Main thread only.
     var nvimPath: String?
+    /// Absolute path of `synctex` (part of a TeX distribution), resolved once
+    /// at startup; nil until resolved or if missing — then a TeX cursor line
+    /// cannot be looked up in its PDF and says so. Main thread only.
+    var synctexPath: String?
+    /// The cursor line the editor last reported (`@EDITOR_LINE:`), with the
+    /// PDF filled in for a TeX source. Kept — not consumed — while the
+    /// preview shows its target (the PDF, else the source file), so a
+    /// re-render after a save or a rebuild returns to the line instead of
+    /// the top; dropped by `update` when another file takes the preview.
+    /// Main thread only.
+    var editorLine: EditorLine?
+    /// Whether `editorLine` has been shown in the PDF it belongs to — false
+    /// from its arrival until the lookup was started, so the PDF branch of
+    /// `requestFilePreview` shows a fresh line once and a re-hover of the
+    /// PDF does not repeat it. Main thread only.
+    var editorLineShown = false
+    /// TeX source → the PDF its last cursor line was shown in. While the
+    /// editor is on such a source the preview keeps that PDF instead of
+    /// mirroring the source (`previewTarget(forEditorFile:)`). Session-only.
+    var pdfOfSource: [String: String] = [:]
+    /// What the text preview's view holds right now: the file and, for a
+    /// rendered markdown note, where each source line's block starts. nil
+    /// while nothing has landed; `anchors` nil for a source listing, whose
+    /// lines are the file's own. Main thread only.
+    var textContent: TextPreviewContent?
     weak var lastFocusedTerm: LocalProcessTerminalView?
     weak var lastTopTerm: LocalProcessTerminalView?   // ⌥↑ returns here from the terminal panel
     /// While `Date()` is before this, a yazi pane quitting is a REQUESTED
@@ -408,7 +433,8 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
         launchFirstPane()
         startFifoReader()
         // Resolve external CLIs once (no per-use login shell): `ya` for clicks,
-        // `bat` for text-preview syntax highlighting.
+        // `bat` for text-preview syntax highlighting, `synctex` for the
+        // editor's cursor line in a PDF.
         resolveOnLoginPath([
             LoginPathLookup(cmd: "ya", missingWarning:
                 "conspectus: `ya` not found on the login-shell PATH — click-to-navigate "
@@ -416,6 +442,9 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
             LoginPathLookup(cmd: "bat", missingWarning:
                 "conspectus: `bat` not found — text preview falls back to plain monospace "
                 + "(no syntax highlighting)") { [weak self] in self?.batPath = $0 },
+            LoginPathLookup(cmd: "synctex", missingWarning:
+                "conspectus: `synctex` not found — the editor's cursor line cannot be shown "
+                + "in a PDF (it comes with a TeX distribution)") { [weak self] in self?.synctexPath = $0 },
         ])
 
         // Pane layout is two independent toggles: the second yazi pane (⌘D)

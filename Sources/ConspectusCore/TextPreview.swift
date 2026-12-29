@@ -93,6 +93,16 @@ public func stripFrontmatter(_ text: String) -> String {
     return text   // opened but never closed → not valid frontmatter
 }
 
+/// How many lines `stripFrontmatter` removes from the top of `text`: the
+/// frontmatter block and the blank lines after it, 0 without frontmatter. A
+/// line number in the stripped text plus this is the line in the file. Pure.
+public func frontmatterLineCount(_ text: String) -> Int {
+    func newlines(_ s: String) -> Int { s.utf8.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) } }
+    // The stripped text is a suffix of the original, so the difference is
+    // the number of line ends in the removed top.
+    return newlines(text) - newlines(stripFrontmatter(text))
+}
+
 /// Decode a text file's bytes, guessing the encoding — legacy trees (the CVS
 /// repo) hold plenty of Latin-1 TeX that strict UTF-8 readers (bat) turn into
 /// `�`. Order, most specific first:

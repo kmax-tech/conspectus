@@ -133,7 +133,7 @@ extension Panel {
     /// the light-palette rule above.
     private func printableText(_ text: String, for path: String) -> NSAttributedString {
         if markdownRender, isMarkdownFile(path) {
-            return MarkdownRenderer(palette: latte).render(text)
+            return MarkdownRenderer(palette: latte).render(text).text
         }
         return NSAttributedString(string: text, attributes: [
             .font: terminalFont(size: 10),      // ~78 columns at 0.75in margins

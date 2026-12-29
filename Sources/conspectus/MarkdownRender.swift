@@ -20,6 +20,15 @@ import ConspectusCore
 //   - plain text runs get real quotes/dashes/ellipses (ConspectusCore's
 //     SmartPunctuation), code spans and links stay verbatim.
 
+/// A markdown note as the preview shows it: the typeset text, and where each
+/// source line's block starts in it — what lets the view scroll to the
+/// editor's cursor line. One anchor per top-level block, list item and table
+/// row, sorted by line; lines count in the file (frontmatter included).
+struct RenderedMarkdown {
+    let text: NSAttributedString
+    let anchors: [LineAnchor]
+}
+
 final class MarkdownRenderer {
     // Base body size at the session's text size (⌘+ / ⌘−); headings and all
     // spacing scale off it.
@@ -68,18 +77,40 @@ final class MarkdownRenderer {
         return NSFont(descriptor: desc, size: size) ?? f
     }
 
-    func render(_ text: String) -> NSAttributedString {
+    func render(_ text: String) -> RenderedMarkdown {
         // Hide any YAML frontmatter block in the rendered view (the metadata
         // header); the source view still shows the raw file.
         let body = stripFrontmatter(text)
+        // The parser counts lines in `body`; anchors count them in the file.
+        let hiddenLines = frontmatterLineCount(text)
         detectLanguage(body)
         lastChar = nil
         let doc = Document(parsing: body)
         let out = NSMutableAttributedString()
-        for child in doc.children { out.append(renderBlock(child)) }
+        var anchors: [LineAnchor] = []
+        /// Anchor for `node` at `offset` into `out`; nodes without a source
+        /// range (none in a parsed document) get none.
+        func anchor(_ node: Markup, at offset: Int) {
+            guard let line = node.range?.lowerBound.line else { return }
+            anchors.append(LineAnchor(line: line + hiddenLines, offset: offset))
+        }
+        for child in doc.children {
+            let base = out.length
+            anchor(child, at: base)
+            switch child {
+            case let l as UnorderedList:
+                out.append(list(l.listItems.map { $0 }, ordered: false) { anchor($0, at: base + $1) })
+            case let l as OrderedList:
+                out.append(list(l.listItems.map { $0 }, ordered: true) { anchor($0, at: base + $1) })
+            case let t as Table:
+                out.append(table(t) { anchor($0, at: base + $1) })
+            default:
+                out.append(renderBlock(child))
+            }
+        }
         // Trim one trailing newline for tidiness.
         if out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
-        return out
+        return RenderedMarkdown(text: out, anchors: anchors)
     }
 
     /// Detect the document language from its opening — hyphenation patterns and
@@ -155,9 +186,13 @@ final class MarkdownRenderer {
                          spacingAfter: base * 0.375, style: ps)
     }
 
-    private func list(_ items: [ListItem], ordered: Bool) -> NSAttributedString {
+    /// `onItem` hears each item with its offset into the returned string —
+    /// the top-level render turns that into a line anchor.
+    private func list(_ items: [ListItem], ordered: Bool,
+                      onItem: ((ListItem, Int) -> Void)? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, item) in items.enumerated() {
+            onItem?(item, out.length)
             let marker = ordered ? "\(i + 1). " : "•  "
             let ps = proseStyle()
             ps.headIndent = base * 1.375; ps.firstLineHeadIndent = base * 0.375
@@ -235,12 +270,15 @@ final class MarkdownRenderer {
     }
 
     // MARK: tables (NSTextTable)
-    private func table(_ t: Table) -> NSAttributedString {
+    /// `onRow` hears each body row with its offset into the returned string
+    /// (the head row starts the table, which has its own anchor).
+    private func table(_ t: Table, onRow: ((Table.Row, Int) -> Void)? = nil) -> NSAttributedString {
         var rows: [[Table.Cell]] = []
         var headerCells: [Table.Cell] = []
         for cell in t.head.cells { headerCells.append(cell) }
         rows.append(headerCells)
-        for row in t.body.rows { rows.append(row.cells.map { $0 }) }
+        let bodyRows: [Table.Row] = Array(t.body.rows)
+        for row in bodyRows { rows.append(row.cells.map { $0 }) }
         let cols = rows.map(\.count).max() ?? 0
         guard cols > 0 else { return NSAttributedString() }
 
@@ -250,6 +288,7 @@ final class MarkdownRenderer {
 
         let out = NSMutableAttributedString()
         for (r, cells) in rows.enumerated() {
+            if r > 0 { onRow?(bodyRows[r - 1], out.length) }
             for c in 0..<cols {
                 let block = NSTextTableBlock(table: nsTable, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
                 block.setBorderColor(rule)

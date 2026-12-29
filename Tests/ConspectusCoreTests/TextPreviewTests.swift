@@ -47,6 +47,15 @@ final class TextPreviewTests: XCTestCase {
         }
     }
 
+    func testFrontmatterLineCount() {
+        // "# Heading" is line 6 of the file and line 1 of the stripped text.
+        XCTAssertEqual(frontmatterLineCount("---\ntitle: T\ntags: [a]\n---\n\n# Heading\n\nBody."), 5)
+        XCTAssertEqual(frontmatterLineCount("---\nid: x\n...\n# H"), 3)   // no blank line after
+        XCTAssertEqual(frontmatterLineCount("# Heading\n\n---\n\nmore"), 0)
+        XCTAssertEqual(frontmatterLineCount("---\ntitle: T\nno closing"), 0)   // not frontmatter
+        XCTAssertEqual(frontmatterLineCount(""), 0)
+    }
+
     func testStripFrontmatter() {
         let withFm = "---\ntitle: Hi\ntags:\n  - a\n---\n\n# Heading\n\nBody."
         XCTAssertEqual(stripFrontmatter(withFm), "# Heading\n\nBody.")

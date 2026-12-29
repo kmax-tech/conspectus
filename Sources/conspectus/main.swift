@@ -154,6 +154,14 @@ let restartRefusedPrefix = "@RESTART_REFUSED:"
 /// the editor. Prefixed (not a bare path) so it's distinct from a yazi hover.
 let editorFilePrefix = "@EDITOR_FILE:"
 
+/// FIFO message prefix the ide editor's nvim writes to show its cursor line
+/// in the preview — `@EDITOR_LINE:<line>:<source>[\t<pdf>]`
+/// (ConspectusCore.parseEditorLineMessage). A TeX source is looked up in its
+/// PDF with `synctex view` and the PDF jumps there; any other file scrolls
+/// the text preview that shows it (`editorLineArrived`). Prefixed, so it
+/// never collides with a hover.
+let editorLinePrefix = "@EDITOR_LINE:"
+
 /// FIFO message prefix for yazi's `E C` (dotfiles keymap → bundled plugin,
 /// mode `lazycvs`) — `@LAZYCVS:<path>`
 /// with the hovered (or first selected) item: the same action as the context
