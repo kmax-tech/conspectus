@@ -436,11 +436,6 @@ public struct CVSRemoteResult: Equatable, Sendable {
     }
 }
 
-/// Cache file for a directory's server check (see `remoteCachePath`).
-public func cvsRemoteCachePath(for dir: String, cacheDir: String) -> String {
-    remoteCachePath(for: dir, cacheDir: cacheDir)
-}
-
 /// When CVS last rewrote `dir`'s bookkeeping: the newer mtime of
 /// `CVS/Entries` and its pending `CVS/Entries.Log`; nil when neither exists
 /// (not a checkout). An update, commit, add or remove rewrites them; the

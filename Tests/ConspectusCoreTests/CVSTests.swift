@@ -224,10 +224,10 @@ final class CVSTests: XCTestCase {
         try writeCVSRemoteCache(r, for: "/some/dir", cacheDir: cache)
         XCTAssertEqual(readCVSRemoteCache(for: "/some/dir", cacheDir: cache), r)
         XCTAssertNil(readCVSRemoteCache(for: "/other/dir", cacheDir: cache))
-        XCTAssertNotEqual(cvsRemoteCachePath(for: "/a", cacheDir: cache), cvsRemoteCachePath(for: "/b", cacheDir: cache))
+        XCTAssertNotEqual(remoteCachePath(for: "/a", cacheDir: cache), remoteCachePath(for: "/b", cacheDir: cache))
         // A file under the right name but for another path (hash collision,
         // or a hand-edited file) is treated as absent.
-        try ("dir\t/not/this\n" + r.serialized()).write(toFile: cvsRemoteCachePath(for: "/some/dir", cacheDir: cache),
+        try ("dir\t/not/this\n" + r.serialized()).write(toFile: remoteCachePath(for: "/some/dir", cacheDir: cache),
                                                         atomically: true, encoding: .utf8)
         XCTAssertNil(readCVSRemoteCache(for: "/some/dir", cacheDir: cache))
     }

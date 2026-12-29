@@ -50,6 +50,18 @@ func boolEnv(_ name: String, default def: Bool) -> Bool {
     }
 }
 
+/// Read a fraction env var: a number, clamped to `range`. Unset → `def`; not
+/// a number fails loud and uses `def`. The one grammar for the layout shares
+/// below. Side effects: stderr on a bad value.
+func fractionEnv(_ name: String, default def: Double, range: ClosedRange<Double>) -> CGFloat {
+    let raw = ProcessInfo.processInfo.environment[name] ?? String(def)
+    guard let f = Double(raw) else {
+        warn("conspectus: \(name) must be a fraction like \(def) (got '\(raw)') — using \(def)")
+        return CGFloat(def)
+    }
+    return CGFloat(min(range.upperBound, max(range.lowerBound, f)))
+}
+
 /// How markdown files preview: "render" (native swift-markdown → themed
 /// document, the default) or "source" (bat → highlighted markdown source).
 /// Toggle at runtime with `M`. Invalid values fail loud → default.
@@ -182,14 +194,7 @@ let launcherPath: String? = {
 /// (e.g. 0.5 for equal panes) to favour the preview, raise it to favour yazi.
 /// Clamped to 0.25…0.75 so neither side collapses. The ratio then scales with
 /// window resizes; dividers stay draggable. Invalid values fail loud.
-let terminalSplitFraction: CGFloat = {
-    let raw = ProcessInfo.processInfo.environment["CONSPECTUS_SPLIT"] ?? "0.667"
-    guard let f = Double(raw) else {
-        warn("conspectus: CONSPECTUS_SPLIT must be a fraction like 0.667 (got '\(raw)') — using 0.667")
-        return 0.667
-    }
-    return CGFloat(min(0.75, max(0.25, f)))
-}()
+let terminalSplitFraction = fractionEnv("CONSPECTUS_SPLIT", default: 0.667, range: 0.25...0.75)
 
 /// VCS panel height (CONSPECTUS_VCS_PANEL): the share of the window height
 /// the terminal panel opens with when it runs lazycvs, lazygit or the git
@@ -198,14 +203,7 @@ let terminalSplitFraction: CGFloat = {
 /// yazi stands. Clamped to 0.25…0.9; the layout additionally keeps
 /// `minPaneAreaHeight` for the panes above. Only the opening height — the
 /// divider stays draggable. Invalid values fail loud.
-let vcsPanelShare: CGFloat = {
-    let raw = ProcessInfo.processInfo.environment["CONSPECTUS_VCS_PANEL"] ?? "0.75"
-    guard let f = Double(raw) else {
-        warn("conspectus: CONSPECTUS_VCS_PANEL must be a fraction like 0.75 (got '\(raw)') — using 0.75")
-        return 0.75
-    }
-    return CGFloat(min(0.9, max(0.25, f)))
-}()
+let vcsPanelShare = fractionEnv("CONSPECTUS_VCS_PANEL", default: 0.75, range: 0.25...0.9)
 
 /// The preview pane's share of the window width — the complement of the
 /// terminal share, named because the layout distributes from the preview side

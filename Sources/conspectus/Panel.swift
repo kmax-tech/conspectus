@@ -61,7 +61,7 @@ import ConspectusShield
     var pdfRecolored = false
     /// The companion note of the currently previewed PDF (perlege's lookup):
     /// set async by `resolveNoteAsync` when a PDF previews, cleared when the
-    /// preview moves to anything else. Drives the note toolbar button and the
+    /// preview moves to anything else (`requestFilePreview`, `showCover`). Drives the note toolbar button and the
     /// ide auto-follow (hover a PDF → its note opens in nvim), and is the echo
     /// guard: nvim re-announcing this note must not steal the preview off the
     /// PDF. Main thread only.

@@ -6,6 +6,24 @@ import ConspectusCore
 // Keyboard focus: cycling with ⌥-arrows, focus-by-intent for the preview,
 // the subtle focus border, and restoration after app switches.
 
+/// A preview view with focus-by-intent: it takes the keyboard only while
+/// `allowFocus` is set (⌥→, a click, `l` on a file), and `h`/← hand it back
+/// to yazi through `onFocusLeft`. The four preview views (Quick Look, PDF,
+/// text, image) share this contract; `focusPreview` and `focusDidChange`
+/// treat them alike through it.
+@MainActor
+protocol IntentFocusView: NSView {
+    var allowFocus: Bool { get set }
+    var onFocusLeft: (() -> Void)? { get set }
+}
+
+extension IntentFocusView {
+    /// `h` or ← — the keys that return focus to yazi.
+    func isReturnKey(_ event: NSEvent) -> Bool {
+        event.charactersIgnoringModifiers == "h" || event.keyCode == 123
+    }
+}
+
 /// QLPreviewView with focus-by-intent: it refuses first-responder status
 /// unless `allowFocus` is set — so *unintended* focus changes (app switches,
 /// stray events) can never silently steal the keyboard from the terminals.
@@ -13,7 +31,7 @@ import ConspectusCore
 /// Panel's click monitor sets allowFocus + makes it first responder). A
 /// focused Quick Look natively takes arrows, PgUp/PgDn, and Space. The
 /// permission is revoked as soon as focus moves elsewhere.
-final class IntentFocusPreviewView: QLPreviewView {
+final class IntentFocusPreviewView: QLPreviewView, IntentFocusView {
     var allowFocus = false
     /// Return to yazi — set by the Panel; `h`/← invoke it. Best-effort for the
     /// QL view: Quick Look's remote content may consume keys first, in which
@@ -22,7 +40,7 @@ final class IntentFocusPreviewView: QLPreviewView {
     override var acceptsFirstResponder: Bool { allowFocus }
 
     override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == "h" || event.keyCode == 123 {
+        if isReturnKey(event) {
             onFocusLeft?()
         } else {
             super.keyDown(with: event)
@@ -77,7 +95,7 @@ final class PassthroughBorderView: NSView {
 /// pane. Focused, it answers to perlege's bindings (shared/keymap.json is the
 /// reference) — `keyDown` below is the list; the cheat sheet and the handbook
 /// repeat it for the user and must follow it.
-final class IntentFocusPDFView: PDFView {
+final class IntentFocusPDFView: PDFView, IntentFocusView {
     var allowFocus = false
     /// Return to the yazi pane — set by the Panel; `h`/← invoke it so h/l
     /// pane navigation is symmetric (yazi `l`→preview, preview `h`→yazi).
@@ -93,13 +111,6 @@ final class IntentFocusPDFView: PDFView {
     override func becomeFirstResponder() -> Bool {
         _ = super.becomeFirstResponder()
         return true
-    }
-
-    // A deliberate click IS intent: it grants focus (the click monitor in the
-    // Panel does this), so let PDFKit handle the click normally for selection
-    // and link activation.
-    override func mouseDown(with event: NSEvent) {
-        super.mouseDown(with: event)
     }
 
     /// Mirror of perlege's displayMode toggle (`s`), minus the twoUp modes —
@@ -133,7 +144,7 @@ final class IntentFocusPDFView: PDFView {
 /// focus-by-intent contract as the other previews: wheel scrolls unfocused,
 /// focus is granted by ⌥→ or a click / l-on-file; then j/k scroll a line,
 /// arrows/PgUp/PgDn scroll natively, h/← return to yazi.
-final class IntentFocusTextView: NSTextView {
+final class IntentFocusTextView: NSTextView, IntentFocusView {
     var allowFocus = false
     var onFocusLeft: (() -> Void)?
     /// `M` — toggle markdown between rendered and source. Uppercase to match
@@ -182,13 +193,13 @@ final class IntentFocusTextView: NSTextView {
 /// fit-to-pane) instead of Quick Look. Focus-by-intent like the other previews
 /// so the border and h/l navigation stay consistent; there is nothing to
 /// scroll or page, so it only handles h/← (return to yazi).
-final class IntentFocusImageView: NSImageView {
+final class IntentFocusImageView: NSImageView, IntentFocusView {
     var allowFocus = false
     var onFocusLeft: (() -> Void)?
     override var acceptsFirstResponder: Bool { allowFocus }
 
     override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == "h" || event.keyCode == 123 {
+        if isReturnKey(event) {
             onFocusLeft?()
         } else {
             super.keyDown(with: event)
@@ -278,25 +289,17 @@ extension Panel {
         guard previewAttached else { return }
         // Whichever cover is showing gets the keyboard: native text, native
         // PDF, else the Quick Look view.
+        let view: IntentFocusView
         switch cover {
-        case .text:
-            textView.allowFocus = true
-            let ok = window.makeFirstResponder(textView)
-            logEvent("focusPreview -> textView ok=\(ok) fr=\(type(of: window.firstResponder))")
-        case .image:
-            imageView.allowFocus = true
-            let ok = window.makeFirstResponder(imageView)
-            logEvent("focusPreview -> imageView ok=\(ok) fr=\(type(of: window.firstResponder))")
-        case .pdf:
-            pdfView.allowFocus = true
-            let ok = window.makeFirstResponder(pdfView)
-            logEvent("focusPreview -> pdfView ok=\(ok) fr=\(type(of: window.firstResponder))")
-        case .quickLook, .list:
-            // The listing takes no keys of its own; the view under it does.
-            preview.allowFocus = true
-            let ok = window.makeFirstResponder(preview)
-            logEvent("focusPreview -> QL ok=\(ok) fr=\(type(of: window.firstResponder))")
+        case .text: view = textView
+        case .image: view = imageView
+        case .pdf: view = pdfView
+        // The listing takes no keys of its own; the view under it does.
+        case .quickLook, .list: view = preview
         }
+        view.allowFocus = true
+        let ok = window.makeFirstResponder(view)
+        logEvent("focusPreview -> \(type(of: view)) ok=\(ok) fr=\(type(of: window.firstResponder))")
         updateFocusBorders()   // belt-and-suspenders: paint immediately, not only on the KVO tick
     }
 
@@ -341,10 +344,8 @@ extension Panel {
     /// a pane, and the app-switch restore.
     func focusDidChange() {
         if !previewHasFocus(window?.firstResponder) {
-            preview?.allowFocus = false
-            pdfView?.allowFocus = false
-            textView?.allowFocus = false
-            imageView?.allowFocus = false
+            let views: [IntentFocusView?] = [preview, pdfView, textView, imageView]
+            for view in views { view?.allowFocus = false }
         }
         if let fr = window?.firstResponder as? LocalProcessTerminalView, fr !== bottomTerm {
             lastTopTerm = fr
