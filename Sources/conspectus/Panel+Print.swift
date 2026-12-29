@@ -133,7 +133,14 @@ extension Panel {
     /// the light-palette rule above.
     private func printableText(_ text: String, for path: String) -> NSAttributedString {
         if markdownRender, isMarkdownFile(path) {
-            return MarkdownRenderer(palette: latte).render(text).text
+            // Formulas are set in the print palette's text colour, which the
+            // screen's dark theme has not asked for yet — set them now. A
+            // print waits the third of a second; paper showing source would
+            // be worse.
+            let rendered = MarkdownRenderer(palette: latte, math: mathTypesetter).render(text)
+            guard !rendered.untypeset.isEmpty, let math = mathTypesetter else { return rendered.text }
+            math.typeset(rendered.untypeset, colorHex: latte.fg)
+            return MarkdownRenderer(palette: latte, math: math).render(text).text
         }
         return NSAttributedString(string: text, attributes: [
             .font: terminalFont(size: 10),      // ~78 columns at 0.75in margins

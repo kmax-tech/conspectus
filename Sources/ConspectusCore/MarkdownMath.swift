@@ -107,7 +107,7 @@ public func restoreMathSource(_ s: String, formulas: [MathFormula]) -> String {
 /// - `$…$` is an inline formula when the opening `$` has a non-space right
 ///   after it, the closing `$` a non-space right before it and no digit
 ///   after it — so `$20,000 and $30,000` stays text. It may span a line
-///   break but no blank line.
+///   break but no blank line, and holds no `$` and no backtick of its own.
 /// - `\$` is a literal dollar sign.
 /// Left alone: fenced code blocks (``` and ~~~) and inline code spans. An
 /// indented code block is not recognised here; the renderer restores the
@@ -231,16 +231,22 @@ public func extractMath(_ markdown: String) -> MathExtraction {
         }
         return nil
     }
-    /// Index of the `$` that closes an inline formula opened before `from`.
+    /// Index of the `$` that closes an inline formula opened before `from`,
+    /// or nil. Two things end the attempt instead of being skipped, so that
+    /// "$20,000 and $30,000 for `$HOME`" is three dollar signs and not a
+    /// formula reaching from one to the next: a `$` right after a space, and
+    /// a backtick (a code span starts there; TeX math has no use for one).
     func inlineClose(from: Int) -> Int? {
         var j = from
         while j < src.count {
             if src[j] == "\\" { j += 2; continue }
             if src[j] == "\n", restOfLineIsBlank(j + 1) { return nil }
+            if src[j] == "`" { return nil }
             if src[j] == "$" {
                 let before = src[j - 1]
+                if before == " " || before == "\t" || before == "\n" { return nil }
                 let digitAfter = j + 1 < src.count && ("0"..."9").contains(src[j + 1])
-                if before != " ", before != "\t", before != "\n", !digitAfter { return j }
+                return digitAfter ? nil : j
             }
             j += 1
         }
@@ -339,22 +345,28 @@ private let scaledPointsPerPDFPoint = 65536.0 * 72.27 / 72.0
 /// The LaTeX document that sets `formulas`, one tight page each, in the
 /// text colour `colorHex` (`RRGGBB`). Every formula sits in a `preview`
 /// environment in math mode — display formulas in display style — so the
-/// log reports its height, depth and width (`parsePreviewLog`). The closing
-/// `$` stands on its own line: a `%` in a formula then comments out only
-/// the rest of its own line. Pure.
+/// log reports its height, depth and width (`parsePreviewLog`). The colour
+/// is set inside each environment: the active `preview` package discards
+/// everything outside them. The closing `$` stands on its own line: a `%`
+/// in a formula then comments out only the rest of its own line. T1 font
+/// encoding with Latin Modern, because the default encoding lacks glyphs a
+/// German `\text{…}` needs („ fails with "\quotedblbase unavailable in
+/// encoding OT1"). Pure.
 public func mathDocument(_ formulas: [MathFormula], colorHex: String) -> String {
     var doc = """
         \\documentclass[\(Int(mathDocumentFontSize))pt]{article}
+        \\usepackage[T1]{fontenc}
+        \\usepackage{lmodern}
         \\usepackage{amsmath,amssymb}
         \\usepackage{xcolor}
         \\usepackage[active,tightpage,lyx]{preview}
         \\setlength\\PreviewBorder{0pt}
         \\begin{document}
-        \\color[HTML]{\(colorHex.uppercased())}
 
         """
+    let color = "\\color[HTML]{\(colorHex.uppercased())}"
     for f in formulas {
-        doc += "\\begin{preview}$\(f.display ? "\\displaystyle " : "")\(f.tex)\n$\\end{preview}\n"
+        doc += "\\begin{preview}\(color)$\(f.display ? "\\displaystyle " : "")\(f.tex)\n$\\end{preview}\n"
     }
     doc += "\\end{document}\n"
     return doc

@@ -19,6 +19,25 @@ import ConspectusCore
 //     justification at this measure opens rivers;
 //   - plain text runs get real quotes/dashes/ellipses (ConspectusCore's
 //     SmartPunctuation), code spans and links stay verbatim.
+//
+// Formulas (`$…$`, `$$…$$`): lifted out before parsing (ConspectusCore's
+// extractMath), typeset by TeX (MathTypeset.swift) and drawn as an image on
+// the baseline, scaled to the surrounding type. The renderer only LOOKS UP
+// typeset formulas; the ones it does not find stay source and are reported
+// in `RenderedMarkdown.untypeset`, so the caller can have them set and
+// render again.
+
+/// Marks a display formula's attachment in the rendered inline content, so
+/// the paragraph around it can be split and the formula centred on a line of
+/// its own. The value is the formula's index — distinct per formula, so two
+/// in a row stay two runs.
+private let displayMathKey = NSAttributedString.Key("conspectus.displayMath")
+
+/// Size of a formula relative to the text around it, on top of the plain
+/// ratio of the two type sizes. Computer Modern, which TeX sets formulas
+/// in, has a lower x-height than the system serif of the body text; at 1.0
+/// the formulas look a size too small beside it.
+private let mathScale: CGFloat = 1.08
 
 /// A markdown note as the preview shows it: the typeset text, and where each
 /// source line's block starts in it — what lets the view scroll to the
@@ -27,6 +46,18 @@ import ConspectusCore
 struct RenderedMarkdown {
     let text: NSAttributedString
     let anchors: [LineAnchor]
+    /// Formulas shown as source because no typeset version was found — to
+    /// be set (`MathTypesetter.typeset`) before rendering again. Empty when
+    /// the renderer has no typesetter.
+    let untypeset: [MathFormula]
+    /// Formulas shown as source because TeX refused them, with its message.
+    let refused: [RefusedFormula]
+}
+
+/// A formula TeX would not set, and TeX's first error message for it.
+struct RefusedFormula {
+    let formula: MathFormula
+    let error: String
 }
 
 final class MarkdownRenderer {
@@ -44,8 +75,22 @@ final class MarkdownRenderer {
     /// Last character emitted — decides whether the next `"` opens or closes,
     /// even when bold/italic splits a sentence into several runs.
     private var lastChar: Character?
+    /// Where typeset formulas come from; nil = formulas are ordinary text.
+    private let math: MathTypesetter?
+    /// The text colour formulas are set in (they are images, not text runs).
+    private let mathColorHex: String
+    /// Widest a formula may be drawn, in points; wider ones shrink to fit
+    /// the column. 0 = no limit.
+    private let columnWidth: CGFloat
+    /// The note's formulas, by token index — filled by `render`.
+    private var formulas: [MathFormula] = []
+    private var untypeset: [MathFormula] = []
+    private var refused: [RefusedFormula] = []
 
-    init(palette: Palette) {
+    init(palette: Palette, math: MathTypesetter? = nil, columnWidth: CGFloat = 0) {
+        self.math = math
+        self.columnWidth = columnWidth
+        mathColorHex = palette.fg
         fg = nsColor(palette.fg)
         muted = nsColor(palette.fg).withAlphaComponent(0.55)
         code = nsColor(palette.ansi[1])                       // red-ish for inline code
@@ -83,16 +128,24 @@ final class MarkdownRenderer {
         let body = stripFrontmatter(text)
         // The parser counts lines in `body`; anchors count them in the file.
         let hiddenLines = frontmatterLineCount(text)
+        // With a typesetter, the parser sees a token for each formula; a
+        // formula over several lines is one token, so the parser's lines
+        // are mapped back to the body's.
+        let extraction = math != nil ? extractMath(body) : nil
+        formulas = extraction?.formulas ?? []
+        untypeset = []
+        refused = []
         detectLanguage(body)
         lastChar = nil
-        let doc = Document(parsing: body)
+        let doc = Document(parsing: extraction?.text ?? body)
         let out = NSMutableAttributedString()
         var anchors: [LineAnchor] = []
         /// Anchor for `node` at `offset` into `out`; nodes without a source
         /// range (none in a parsed document) get none.
         func anchor(_ node: Markup, at offset: Int) {
-            guard let line = node.range?.lowerBound.line else { return }
-            anchors.append(LineAnchor(line: line + hiddenLines, offset: offset))
+            guard let parsedLine = node.range?.lowerBound.line else { return }
+            let bodyLine = extraction?.sourceLine(ofTextLine: parsedLine) ?? parsedLine
+            anchors.append(LineAnchor(line: bodyLine + hiddenLines, offset: offset))
         }
         for child in doc.children {
             let base = out.length
@@ -110,7 +163,7 @@ final class MarkdownRenderer {
         }
         // Trim one trailing newline for tidiness.
         if out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
-        return RenderedMarkdown(text: out, anchors: anchors)
+        return RenderedMarkdown(text: out, anchors: anchors, untypeset: untypeset, refused: refused)
     }
 
     /// Detect the document language from its opening — hyphenation patterns and
@@ -147,7 +200,7 @@ final class MarkdownRenderer {
     private func renderBlock(_ markup: Markup) -> NSAttributedString {
         switch markup {
         case let h as Heading:      return heading(h)
-        case let p as Paragraph:    return paragraph(inlineChildren(p), spacingAfter: base * 0.6)
+        case let p as Paragraph:    return paragraphAroundDisplayMath(inlineChildren(p), spacingAfter: base * 0.6)
         case let l as UnorderedList: return list(l.listItems.map { $0 }, ordered: false)
         case let l as OrderedList:   return list(l.listItems.map { $0 }, ordered: true)
         case let c as CodeBlock:    return codeBlock(c.code)
@@ -158,7 +211,7 @@ final class MarkdownRenderer {
             // Fallback: render children (or the plain text).
             let s = NSMutableAttributedString()
             for c in markup.children { s.append(renderBlock(c)) }
-            if s.length == 0 { return paragraph(NSAttributedString(string: markup.format(),
+            if s.length == 0 { return paragraph(NSAttributedString(string: verbatim(markup.format()),
                                                 attributes: proseAttrs(serif(base))), spacingAfter: base * 0.5) }
             return s
         }
@@ -198,7 +251,7 @@ final class MarkdownRenderer {
             ps.headIndent = base * 1.375; ps.firstLineHeadIndent = base * 0.375
             ps.paragraphSpacing = base * 0.25
             let line = NSMutableAttributedString(string: marker, attributes: proseAttrs(serif(base), color: muted))
-            for child in item.children { line.append(inlineOrBlock(child)) }
+            for child in item.children { line.append(displayMathOnOwnLines(inlineOrBlock(child))) }
             line.append(NSAttributedString(string: "\n"))
             line.addAttribute(.paragraphStyle, value: ps, range: NSRange(location: 0, length: line.length))
             out.append(line)
@@ -215,7 +268,8 @@ final class MarkdownRenderer {
         ps.lineHeightMultiple = 1.2
         ps.firstLineHeadIndent = base * 0.5; ps.headIndent = base * 0.5
         ps.paragraphSpacing = base * 0.6; ps.paragraphSpacingBefore = base * 0.25
-        let s = NSMutableAttributedString(string: text.hasSuffix("\n") ? String(text.dropLast()) : text,
+        let shown = verbatim(text)
+        let s = NSMutableAttributedString(string: shown.hasSuffix("\n") ? String(shown.dropLast()) : shown,
             attributes: [.font: mono, .foregroundColor: fg, .backgroundColor: codeBg, .paragraphStyle: ps])
         s.append(NSAttributedString(string: "\n\n"))
         return s
@@ -303,7 +357,12 @@ final class MarkdownRenderer {
                 let ps = proseStyle(hyphenate: false); ps.textBlocks = [block]
                 ps.alignment = alignment(c < t.columnAlignments.count ? t.columnAlignments[c] : nil)
                 let cellContent = c < cells.count ? inlineChildren(cells[c], overrideFont: tabularSerif(base)) : NSAttributedString(string: "")
-                let cellStr = NSMutableAttributedString(attributedString: cellContent)
+                // A word joiner (zero width, no break) in the cell's font
+                // leads every cell: a cell holding only a formula image
+                // otherwise takes its line height from the image, and its
+                // baseline sits above its neighbours'.
+                let cellStr = NSMutableAttributedString(string: "\u{2060}", attributes: proseAttrs(tabularSerif(base)))
+                cellStr.append(cellContent)
                 if r == 0 {   // header row bold
                     cellStr.addAttribute(.font, value: tabularSerif(base, bold: true),
                                          range: NSRange(location: 0, length: cellStr.length))
@@ -352,11 +411,16 @@ final class MarkdownRenderer {
     private func inline(_ markup: Markup, attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
         switch markup {
         case let t as Markdown.Text:
-            // The only place quotes/dashes/ellipses are converted: code spans,
-            // link destinations and image alt text never pass through here.
-            let s = SmartPunctuation.apply(t.string, style: quoteStyle, previous: lastChar)
-            if let l = s.last { lastChar = l }
-            return NSAttributedString(string: s, attributes: attrs)
+            // Formula tokens only ever arrive here, inside a text run.
+            if formulas.isEmpty { return prose(t.string, attrs: attrs) }
+            let out = NSMutableAttributedString()
+            for piece in splitMathTokens(t.string) {
+                switch piece {
+                case .text(let s): out.append(prose(s, attrs: attrs))
+                case .formula(let i): out.append(formula(i, attrs: attrs))
+                }
+            }
+            return out
         case is SoftBreak:
             lastChar = " "
             return NSAttributedString(string: " ", attributes: attrs)
@@ -366,8 +430,9 @@ final class MarkdownRenderer {
         case let c as InlineCode:
             var a = attrs; a[.font] = mono; a[.foregroundColor] = code; a[.backgroundColor] = codeBg
             a[.languageIdentifier] = nil       // code is not prose — never hyphenate it
-            lastChar = c.code.last
-            return NSAttributedString(string: " \(c.code) ", attributes: a)
+            let shown = verbatim(c.code)
+            lastChar = shown.last
+            return NSAttributedString(string: " \(shown) ", attributes: a)
         case let s as Strong:
             return children(s, attrs: withTrait(attrs, bold: true))
         case let e as Emphasis:
@@ -377,10 +442,130 @@ final class MarkdownRenderer {
             if let dest = l.destination { a[.link] = dest }
             return children(l, attrs: a)
         case let img as Image:
-            return NSAttributedString(string: img.plainText.isEmpty ? "🖼" : "🖼 \(img.plainText)", attributes: attrs)
+            let alt = verbatim(img.plainText)
+            return NSAttributedString(string: alt.isEmpty ? "🖼" : "🖼 \(alt)", attributes: attrs)
         default:
             return children(markup, attrs: attrs)
         }
+    }
+
+    /// A run of prose: the only place quotes/dashes/ellipses are converted —
+    /// code spans, link destinations and image alt text never pass through
+    /// here.
+    private func prose(_ text: String, attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let s = SmartPunctuation.apply(text, style: quoteStyle, previous: lastChar)
+        if let l = s.last { lastChar = l }
+        return NSAttributedString(string: s, attributes: attrs)
+    }
+
+    /// Text shown as written (code, alt text): a formula token that ended
+    /// up in it — the extraction does not know every kind of code — gets
+    /// its source back.
+    private func verbatim(_ text: String) -> String {
+        formulas.isEmpty ? text : restoreMathSource(text, formulas: formulas)
+    }
+
+    // MARK: formulas
+    /// Formula `index` of the note at this place in the text:
+    /// - typeset → its PDF as an image on the baseline, scaled from TeX's
+    ///   type size to the font of `attrs` (so a formula in a heading is
+    ///   heading-sized) and shrunk to `columnWidth` if wider; a display
+    ///   formula is marked for `paragraphAroundDisplayMath`;
+    /// - TeX refused it → its source in the code colour, TeX's message as
+    ///   the tooltip;
+    /// - not set yet → its source, and the formula is noted in `untypeset`.
+    private func formula(_ index: Int, attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        guard index < formulas.count else { return NSAttributedString(string: mathToken(index), attributes: attrs) }
+        let f = formulas[index]
+        lastChar = "x"   // a quote after a formula closes, like after a word
+        let set = math?.cached(f, colorHex: mathColorHex)
+        guard let set = set, let pdf = set.pdf, let image = NSImage(data: pdf) else {
+            var a = attrs
+            a[.font] = mono
+            a[.languageIdentifier] = nil
+            if let error = set?.error {
+                a[.foregroundColor] = code
+                a[.toolTip] = "TeX: \(error)"
+                refused.append(RefusedFormula(formula: f, error: error))
+            } else {
+                untypeset.append(f)
+            }
+            return NSAttributedString(string: f.source, attributes: a)
+        }
+        let fontSize = (attrs[.font] as? NSFont)?.pointSize ?? base
+        var scale = fontSize / CGFloat(mathDocumentFontSize) * mathScale
+        if columnWidth > 0, CGFloat(set.width) * scale > columnWidth { scale = columnWidth / CGFloat(set.width) }
+        let size = NSSize(width: CGFloat(set.width) * scale, height: CGFloat(set.height + set.depth) * scale)
+        image.size = size
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        // Below the baseline by the formula's depth, so its own baseline
+        // sits on the text's.
+        attachment.bounds = NSRect(x: 0, y: -CGFloat(set.depth) * scale, width: size.width, height: size.height)
+        let out = NSMutableAttributedString(attachment: attachment)
+        var a = attrs
+        if f.display { a[displayMathKey] = index }
+        out.addAttributes(a, range: NSRange(location: 0, length: out.length))
+        return out
+    }
+
+    /// A paragraph whose inline content may hold display formulas: each one
+    /// becomes a centred paragraph of its own, the text before and after it
+    /// ordinary paragraphs. Without a display formula this is `paragraph`.
+    private func paragraphAroundDisplayMath(_ content: NSAttributedString, spacingAfter: CGFloat) -> NSAttributedString {
+        var displays: [NSRange] = []
+        content.enumerateAttribute(displayMathKey, in: NSRange(location: 0, length: content.length)) { value, range, _ in
+            if value != nil { displays.append(range) }
+        }
+        guard !displays.isEmpty else { return paragraph(content, spacingAfter: spacingAfter) }
+        let out = NSMutableAttributedString()
+        var textStart = 0
+        /// The text between two display formulas, as a paragraph that sits
+        /// close to the formula it belongs with.
+        func appendText(upTo end: Int, last: Bool) {
+            let piece = trimmed(content.attributedSubstring(from: NSRange(location: textStart, length: end - textStart)))
+            if piece.length > 0 { out.append(paragraph(piece, spacingAfter: last ? spacingAfter : base * 0.3)) }
+        }
+        for range in displays {
+            appendText(upTo: range.location, last: false)
+            let centred = proseStyle(hyphenate: false)
+            centred.alignment = .center
+            let isLast = range.upperBound == content.length
+            out.append(paragraph(content.attributedSubstring(from: range),
+                                 spacingAfter: isLast ? spacingAfter : base * 0.3, style: centred))
+            textStart = range.upperBound
+        }
+        appendText(upTo: content.length, last: true)
+        return out
+    }
+
+    /// The same content with every display formula on a line of its own, in
+    /// place (a line break before and after, no new paragraph) — for list
+    /// items, whose one paragraph style carries the item's indent.
+    private func displayMathOnOwnLines(_ content: NSAttributedString) -> NSAttributedString {
+        var displays: [NSRange] = []
+        content.enumerateAttribute(displayMathKey, in: NSRange(location: 0, length: content.length)) { value, range, _ in
+            if value != nil { displays.append(range) }
+        }
+        guard !displays.isEmpty else { return content }
+        let out = NSMutableAttributedString(attributedString: content)
+        let lineBreak = NSAttributedString(string: "\u{2028}")
+        for range in displays.reversed() {
+            if range.upperBound < out.length { out.insert(lineBreak, at: range.upperBound) }
+            if range.location > 0 { out.insert(lineBreak, at: range.location) }
+        }
+        return out
+    }
+
+    /// `s` without the spaces and line breaks at its ends.
+    private func trimmed(_ s: NSAttributedString) -> NSAttributedString {
+        let text = s.string as NSString
+        let blank = CharacterSet.whitespacesAndNewlines
+        var start = 0
+        var end = text.length
+        while start < end, let u = Unicode.Scalar(text.character(at: start)), blank.contains(u) { start += 1 }
+        while end > start, let u = Unicode.Scalar(text.character(at: end - 1)), blank.contains(u) { end -= 1 }
+        return s.attributedSubstring(from: NSRange(location: start, length: end - start))
     }
 
     private func children(_ markup: Markup, attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {

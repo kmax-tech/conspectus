@@ -684,15 +684,22 @@ extension Panel {
             ? NSRect(x: 0, y: 0, width: textPane.bounds.width, height: textPane.bounds.height - chromeBarHeight)
             : textPane.bounds
         let renderMd = markdownRender && isMd
+        let math = mathTypesetter
+        // Widest a formula may be drawn: the text column, i.e. the measure
+        // cap or, in a narrower pane, the pane minus the view's padding.
+        let paneColumn = textScroll.contentSize.width - 2 * textView.textContainerInset.width
+        let column = mdMeasurePoints() > 0 ? min(mdMeasurePoints(), paneColumn) : paneColumn
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let attr: NSAttributedString
             var anchors: [LineAnchor]? = nil
+            var untypeset: [MathFormula] = []
             if renderMd, let text = readTextLeniently(path) {
                 logEvent("textPreview via markdown-render \(path)")
-                let rendered = MarkdownRenderer(palette: pal).render(text)
+                let rendered = MarkdownRenderer(palette: pal, math: math, columnWidth: column).render(text)
                 attr = rendered.text
                 anchors = rendered.anchors
+                untypeset = rendered.untypeset
             } else if let bat = bat, let text = readTextLeniently(path),
                       let ansi = self.runBat(bat, theme: theme, path: path, text: text) {
                 logEvent("textPreview via bat (source) \(path)")
@@ -709,22 +716,60 @@ extension Panel {
                 // Cap the measure for rendered prose only — source keeps the
                 // file's own line breaks and must not be squeezed.
                 self.textView.maxMeasure = renderMd ? mdMeasurePoints() : 0
-                let place = self.textScroll.contentView.bounds.origin
-                self.textView.textStorage?.setAttributedString(attr)
-                self.textContent = TextPreviewContent(path: path, anchors: anchors)
-                // Where the view lands: 1. on the editor's cursor line when
-                // it reported one for this file, 2. where it was when the
-                // same file is re-rendered, 3. at the top for a new file.
-                if let cursor = self.editorLine, cursor.pdf == nil, cursor.source == path {
-                    self.showEditorLineInText(cursor, indicate: false)
-                } else if keepsPlace {
-                    self.textView.layoutManager?.ensureLayout(for: self.textView.textContainer!)
-                    self.textView.scroll(place)
-                } else {
-                    self.textView.scroll(NSPoint.zero)
-                }
+                self.showRenderedText(attr, of: path, anchors: anchors, keepsPlace: keepsPlace)
+            }
+            // Formulas the cache did not have were shown as source. Have
+            // TeX set them (a third of a second for a whole note) and show
+            // the note again, in place. The first render is not held back
+            // for this: the text is readable at once.
+            guard !untypeset.isEmpty, let math = math, let text = readTextLeniently(path) else { return }
+            math.typeset(untypeset, colorHex: pal.fg)
+            guard self.isCurrentListing(gen) else { return }
+            let rendered = MarkdownRenderer(palette: pal, math: math, columnWidth: column).render(text)
+            DispatchQueue.main.async {
+                guard self.isCurrentListing(gen), !self.textPane.isHidden else { return }
+                self.showRenderedText(rendered.text, of: path, anchors: rendered.anchors, keepsPlace: true)
             }
         }
+    }
+
+    /// Put rendered or highlighted text into the text preview and decide
+    /// where the view lands: 1. on the editor's cursor line when it reported
+    /// one for this file, 2. where it was when `keepsPlace` (the same file
+    /// rendered again), 3. at the top. Main thread.
+    /// Side effects: text storage, `textContent`, scroll position.
+    func showRenderedText(_ text: NSAttributedString, of path: String, anchors: [LineAnchor]?, keepsPlace: Bool) {
+        let place = textScroll.contentView.bounds.origin
+        textView.textStorage?.setAttributedString(text)
+        textContent = TextPreviewContent(path: path, anchors: anchors)
+        if let cursor = editorLine, cursor.pdf == nil, cursor.source == path {
+            showEditorLineInText(cursor, indicate: false)
+        } else if keepsPlace, let lm = textView.layoutManager, let tc = textView.textContainer {
+            lm.ensureLayout(for: tc)
+            textView.scroll(place)
+        } else {
+            textView.scroll(NSPoint.zero)
+        }
+    }
+
+    /// Give the formula typesetter its `pdflatex` (resolved on the login
+    /// shell PATH, like `bat`) and clear old formulas out of its cache. A
+    /// note already on screen is rendered again once `pdflatex` is known, so
+    /// formulas the cache lacked do not stay source until the next save.
+    /// No-op with CONSPECTUS_MD_MATH off. Without `pdflatex` nothing is
+    /// warned here: only a note that has formulas says so (once).
+    /// Side effects: spawns the lookup shell; deletes old cache files
+    /// off-thread; may re-render the preview.
+    func startMathTypesetting() {
+        guard let math = mathTypesetter else { return }
+        DispatchQueue.global(qos: .utility).async { math.pruneCache() }
+        resolveOnLoginPath([LoginPathLookup(cmd: "pdflatex", missingWarning:
+            "conspectus: `pdflatex` not found — formulas in markdown notes stay source") { [weak self] path in
+                math.pdflatex = path
+                guard let self = self, self.markdownRender, !self.textPane.isHidden,
+                      let shown = self.textContent?.path, isMarkdownFile(shown) else { return }
+                self.refreshCurrentPreview()
+            }])
     }
 
     /// Toggle the markdown mode (native render ↔ source via bat) — a global

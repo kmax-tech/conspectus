@@ -187,6 +187,10 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
     /// at startup; nil until resolved or if missing — then a TeX cursor line
     /// cannot be looked up in its PDF and says so. Main thread only.
     var synctexPath: String?
+    /// Typesets the formulas of rendered markdown notes; nil with
+    /// CONSPECTUS_MD_MATH off. Its cache answers from the start; `pdflatex`
+    /// is handed to it once resolved at startup.
+    let mathTypesetter: MathTypesetter? = markdownMathEnabled ? MathTypesetter(cacheDir: mathCacheDir) : nil
     /// The cursor line the editor last reported (`@EDITOR_LINE:`), with the
     /// PDF filled in for a TeX source. Kept — not consumed — while the
     /// preview shows its target (the PDF, else the source file), so a
@@ -434,7 +438,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
         startFifoReader()
         // Resolve external CLIs once (no per-use login shell): `ya` for clicks,
         // `bat` for text-preview syntax highlighting, `synctex` for the
-        // editor's cursor line in a PDF.
+        // editor's cursor line in a PDF (`pdflatex`: startMathTypesetting).
         resolveOnLoginPath([
             LoginPathLookup(cmd: "ya", missingWarning:
                 "conspectus: `ya` not found on the login-shell PATH — click-to-navigate "
@@ -446,6 +450,7 @@ final class Panel: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDele
                 "conspectus: `synctex` not found — the editor's cursor line cannot be shown "
                 + "in a PDF (it comes with a TeX distribution)") { [weak self] in self?.synctexPath = $0 },
         ])
+        startMathTypesetting()
 
         // Pane layout is two independent toggles: the second yazi pane (⌘D)
         // and the preview pane (⌘E, always rightmost). `split` starts 2-pane

@@ -23,7 +23,9 @@ final class MarkdownMathTests: XCTestCase {
     }
 
     func testDollarAmountsStayText() {
-        for text in ["It costs $20,000 and $30,000.", "from $5 to $6", "a $ b $ c", "only one $x here"] {
+        for text in ["It costs $20,000 and $30,000.", "from $5 to $6", "a $ b $ c", "only one $x here",
+                     // The third dollar sign has a non-space before it — still no formula.
+                     "prices like $20,000 and $30,000\nstay text, `$HOME` too"] {
             let e = extractMath(text)
             XCTAssertEqual(e.text, text)
             XCTAssertEqual(e.formulas, [], text)
@@ -162,11 +164,14 @@ final class MarkdownMathTests: XCTestCase {
     func testMathDocument() {
         let doc = mathDocument([inline("a_1"), display("\\sum x % all")], colorHex: "4c4f69")
         XCTAssertTrue(doc.hasPrefix("\\documentclass[10pt]{article}\n"))
+        XCTAssertTrue(doc.contains("\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n"))
         XCTAssertTrue(doc.contains("\\usepackage[active,tightpage,lyx]{preview}\n"))
-        XCTAssertTrue(doc.contains("\\color[HTML]{4C4F69}\n"))
-        // The closing $ on its own line: the % comments out only its own line.
-        XCTAssertTrue(doc.contains("\\begin{preview}$a_1\n$\\end{preview}\n"))
-        XCTAssertTrue(doc.contains("\\begin{preview}$\\displaystyle \\sum x % all\n$\\end{preview}\n"))
+        // The colour inside each environment (outside, preview discards it);
+        // the closing $ on its own line: the % comments out only its own line.
+        XCTAssertTrue(doc.contains("\\begin{preview}\\color[HTML]{4C4F69}$a_1\n$\\end{preview}\n"))
+        XCTAssertTrue(doc.contains(
+            "\\begin{preview}\\color[HTML]{4C4F69}$\\displaystyle \\sum x % all\n$\\end{preview}\n"))
+        XCTAssertFalse(doc.contains("\\begin{document}\n\\color"))
         XCTAssertTrue(doc.hasSuffix("\\end{document}\n"))
     }
 

@@ -541,6 +541,52 @@ if let i = CommandLine.arguments.firstIndex(of: "--git-remote") {
     exit(0)
 }
 
+// Headless render: `conspectus --render-markdown <note.md> <out.pdf> [dark]`
+// typesets a markdown note the way the preview's render mode does — same
+// renderer, same measure, formulas set by TeX before the page is written —
+// and writes it as ONE tall PDF page in the light palette (`dark`: the dark
+// one). For scripts and for looking at the render from a shell, without a
+// window. `pdflatex` is taken from PATH here (a shell has one; the app
+// resolves it through the login shell). Formulas that stayed source are
+// named on stderr, with TeX's message where it refused one; the exit status
+// is 0 as long as the page was written.
+if let i = CommandLine.arguments.firstIndex(of: "--render-markdown") {
+    guard i + 2 < CommandLine.arguments.count else { die("conspectus: --render-markdown needs <note.md> <out.pdf>") }
+    let notePath = CommandLine.arguments[i + 1]
+    let outPath = CommandLine.arguments[i + 2]
+    let palette = i + 3 < CommandLine.arguments.count && CommandLine.arguments[i + 3] == "dark" ? mocha : latte
+    guard let note = readTextLeniently(notePath) else { die("conspectus: cannot read \(notePath)") }
+    let math = markdownMathEnabled ? MathTypesetter(cacheDir: mathCacheDir) : nil
+    math?.pdflatex = "pdflatex"
+    let measure = mdMeasurePoints() > 0 ? mdMeasurePoints() : 600
+    var rendered = MarkdownRenderer(palette: palette, math: math, columnWidth: measure).render(note)
+    if !rendered.untypeset.isEmpty, let math = math {
+        math.typeset(rendered.untypeset, colorHex: palette.fg)
+        rendered = MarkdownRenderer(palette: palette, math: math, columnWidth: measure).render(note)
+    }
+    for formula in rendered.untypeset { warn("conspectus: not typeset (no pdflatex?): \(formula.source)") }
+    for r in rendered.refused { warn("conspectus: TeX refused \(r.formula.source) — \(r.error)") }
+    let margin: CGFloat = 24
+    let page = NSTextView(frame: NSRect(x: 0, y: 0, width: measure + 2 * margin, height: 100))
+    // TextKit 1, like the preview's own view: tables are NSTextTable, which
+    // TextKit 2 (the default of a fresh NSTextView) lays out as stacked cells.
+    _ = page.layoutManager
+    page.isVerticallyResizable = true
+    page.isHorizontallyResizable = false
+    page.textContainerInset = NSSize(width: margin, height: margin)
+    page.textContainer?.widthTracksTextView = true
+    page.drawsBackground = true
+    page.backgroundColor = nsColor(palette.bg)
+    page.textStorage?.setAttributedString(rendered.text)
+    page.sizeToFit()
+    do {
+        try page.dataWithPDF(inside: page.bounds).write(to: URL(fileURLWithPath: outPath))
+    } catch {
+        die("conspectus: cannot write \(outPath): \(error.localizedDescription)")
+    }
+    exit(0)
+}
+
 /// What one finished command left behind.
 struct CommandResult {
     let status: Int32
